@@ -6,6 +6,7 @@ import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { InviteLinkInstance, InviteLinkModel } from './invite-link.ts';
 import { referenceInviteLink } from './invite-link.ts';
+import { persistedID } from './schema-types.ts';
 import type { UserModel, UserView } from './user.ts';
 import { referenceUser } from './user.ts';
 
@@ -17,10 +18,7 @@ const accountRequestManifest = {
   tableName: 'account_requests',
   hasRevisions: false as const,
   schema: {
-    id: types
-      .string()
-      .uuid(4)
-      .default(() => randomUUID()),
+    id: persistedID().default(() => randomUUID()),
     plannedReviews: types.string().required(true),
     languages: types.string().required(true),
     aboutLinks: types.string().required(true),

@@ -3,6 +3,7 @@ import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model'
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { InferData, InferVirtual, ModelManifest } from 'rev-dal/lib/model-manifest';
 import languages from '../../locales/languages.ts';
+import { persistedID } from './schema-types.ts';
 import type { UserAccessContext, UserView } from './user.ts';
 
 export type BlogPostCreator = Pick<UserView, 'id' | 'displayName' | 'urlName'>;
@@ -12,14 +13,14 @@ const { isValid: isValidLanguage } = languages as { isValid: (code: string) => b
 
 export interface BlogPostFeedOptions {
   limit?: number;
-  offsetDate?: Date;
+  offsetDate?: Date | null;
 }
 
 const blogPostManifest = {
   tableName: 'blog_posts',
   hasRevisions: true as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
     teamID: types.string().uuid(4).required(true),
     title: mlString.getSafeTextSchema({ maxLength: 100 }),
     text: mlString.getSafeTextSchema(),

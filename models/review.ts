@@ -4,6 +4,7 @@ import dal from 'rev-dal';
 import { defineInstanceMethods, defineModel, defineStaticMethods } from 'rev-dal/lib/create-model';
 import type { RevisionActor } from 'rev-dal/lib/model-types';
 import adapters from '../adapters/adapters.ts';
+import type { ReportedErrorOptions } from '../util/abstract-reported-error.ts';
 import debug from '../util/debug.ts';
 import ReportedError from '../util/reported-error.ts';
 import { type FileInstance } from './manifests/file.ts';
@@ -140,7 +141,7 @@ const reviewStaticMethods = defineStaticMethods(reviewManifest, {
         throw error;
       } else {
         throw new ReviewError({
-          parentError: error,
+          parentError: error instanceof Error ? error : undefined,
           payload: { review },
         });
       }
@@ -190,8 +191,13 @@ const reviewStaticMethods = defineStaticMethods(reviewManifest, {
       return reviewObj.thing;
     }
 
-    debug.db('Review.findOrCreateThing: lookup by URL', { url: reviewObj.url });
-    const existingThings = await Thing.lookupByURL(reviewObj.url);
+    const { url, originalLanguage } = reviewObj;
+    if (!url) {
+      throw new ReviewError({ message: 'A review needs a URL or an existing review subject.' });
+    }
+
+    debug.db('Review.findOrCreateThing: lookup by URL', { url });
+    const existingThings = await Thing.lookupByURL(url);
     if (existingThings.length) {
       debug.db('Review.findOrCreateThing: existing thing found', {
         thingID: existingThings[0].id,
@@ -214,10 +220,10 @@ const reviewStaticMethods = defineStaticMethods(reviewManifest, {
       debug.db('Review.findOrCreateThing: generated new thing ID', { thingID: thing.id });
     }
 
-    thing.urls = [reviewObj.url];
+    thing.urls = [url];
     thing.createdOn = date;
     thing.createdBy = reviewObj.createdBy;
-    thing.originalLanguage = reviewObj.originalLanguage;
+    thing.originalLanguage = originalLanguage;
 
     revision.applyRevisionMetadata(thing, {
       user: { id: reviewObj.createdBy },
@@ -225,7 +231,7 @@ const reviewStaticMethods = defineStaticMethods(reviewManifest, {
       tags: ['create-via-review'],
     });
 
-    const adapterPromises = adapters.getSupportedLookupsAsSafePromises(reviewObj.url);
+    const adapterPromises = adapters.getSupportedLookupsAsSafePromises(url);
     const results = await Promise.all(adapterPromises);
 
     const firstResult = adapters.getFirstResultWithData(results);
@@ -233,14 +239,14 @@ const reviewStaticMethods = defineStaticMethods(reviewManifest, {
       thing.initializeFieldsFromAdapter(firstResult);
     }
 
-    if (reviewObj.label && reviewObj.label[reviewObj.originalLanguage]) {
+    if (originalLanguage && reviewObj.label?.[originalLanguage]) {
       thing.label = reviewObj.label;
     }
 
     await thing.save();
 
     if (thing.label) {
-      await thing.updateSlug(reviewObj.createdBy, reviewObj.originalLanguage || 'en');
+      await thing.updateSlug(reviewObj.createdBy, originalLanguage || 'en');
       if (thing._changed.size) {
         await thing.save();
       }
@@ -498,11 +504,15 @@ async function _getReviewTeams(reviewId: string): Promise<TeamInstance[]> {
   }
 }
 
+type ReviewErrorOptions = ReportedErrorOptions & {
+  payload?: { review?: Record<string, unknown> };
+};
+
 /**
  * Custom error class for review-related errors
  */
 class ReviewError extends ReportedError {
-  constructor(options) {
+  constructor(options: ReviewErrorOptions) {
     if (
       typeof options === 'object' &&
       options.parentError instanceof Error &&

@@ -96,4 +96,25 @@ function isValidDateValue(value: DateInput): boolean {
   return coerceDate(value) !== null;
 }
 
-export { coerceDate, formatISODate, formatLongDate, formatShortDate, isValidDateValue };
+/**
+ * Finds the most recent date in a list, ignoring missing values.
+ *
+ * @param dates Dates to compare
+ * @returns Most recent date, or undefined if there are none
+ */
+function getLatestDate(dates: Array<Date | null | undefined>): Date | undefined {
+  let latest: Date | undefined;
+  for (const date of dates) {
+    if (date && (!latest || date > latest)) latest = date;
+  }
+  return latest;
+}
+
+export {
+  coerceDate,
+  formatISODate,
+  formatLongDate,
+  formatShortDate,
+  getLatestDate,
+  isValidDateValue,
+};

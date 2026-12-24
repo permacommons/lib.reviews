@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from 'node:http';
 import test from 'ava';
 import http from 'http';
 import WebHookDispatcher from '../util/webhooks.ts';
@@ -25,9 +26,14 @@ function createServer(handler) {
 }
 
 test('dispatch posts payload to configured endpoints', async t => {
-  const requests = [];
+  const requests: Array<{
+    method?: string;
+    url?: string;
+    headers: IncomingHttpHeaders;
+    body: unknown;
+  }> = [];
   const { listen, close } = createServer((req, res) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
       requests.push({

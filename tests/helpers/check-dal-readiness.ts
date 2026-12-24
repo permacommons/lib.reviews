@@ -43,7 +43,9 @@ export async function checkDALReadiness() {
     await harness.cleanup({ dropSchema: true });
 
     return true;
-  } catch (error) {
+  } catch (caught) {
+    const error: NodeJS.ErrnoException =
+      caught instanceof Error ? caught : new Error(String(caught));
     console.error('\n❌ PostgreSQL DAL is not available\n');
 
     // Provide specific guidance for connection errors

@@ -16,7 +16,7 @@ class NativeLookupAdapter extends AbstractLookupAdapter {
         .then(data => {
           const thing: Thing = data.thing;
           const thingURL = thing.urls?.[0];
-          const label = resolveString(config.language, thing.label) || thingURL;
+          const label = resolveString(config.language, thing.label) || thingURL || '';
           const description = resolveString(config.language, thing.description);
           resolve({
             data: {

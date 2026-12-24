@@ -17,7 +17,7 @@ const md = new MarkdownIt('commonmark', { html: false });
 
 // Container module with our custom fenced blocks
 md.use(markdownItContainer, 'warning', {
-  validate: params =>
+  validate: (params: string) =>
     /^(spoiler|nsfw)$/.test(params.trim()) || /^warning\s+\S{1}.*$/.test(params.trim()),
 });
 

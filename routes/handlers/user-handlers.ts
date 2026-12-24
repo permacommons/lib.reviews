@@ -8,7 +8,9 @@ import Review from '../../models/review.ts';
 import User from '../../models/user.ts';
 import UserMeta from '../../models/user-meta.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
+import { coerceDate } from '../../util/date.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
+import hasErrorName from '../../util/has-error-name.ts';
 import md from '../../util/md.ts';
 import {
   flashEditConflict,
@@ -28,8 +30,9 @@ const userHandlers = {
         withData: true,
       });
 
-      user.populateUserInfo(req.user);
-      if (!user.userCanEditMetadata) return render.permissionError(req, res);
+      const { user: viewer } = req;
+      user.populateUserInfo(viewer);
+      if (!viewer || !user.userCanEditMetadata) return render.permissionError(req, res);
 
       const bio = typeof req.body['bio-text'] === 'string' ? req.body['bio-text'] : undefined;
       const bioLanguage =
@@ -75,7 +78,7 @@ const userHandlers = {
         );
         if (conflict) return await showConflict();
 
-        const metaRev = await meta.newRevision(req.user, {
+        const metaRev = await meta.newRevision(viewer, {
           tags: ['update-bio-via-user'],
         });
 
@@ -103,14 +106,7 @@ const userHandlers = {
     }
   },
 
-  getUserHandler(options) {
-    options = Object.assign(
-      {
-        editBio: false,
-      },
-      options
-    );
-
+  getUserHandler({ editBio = false }: { editBio?: boolean } = {}) {
     return async (req: HandlerRequest, res: HandlerResponse, next: HandlerNext) => {
       const { name } = req.params;
       try {
@@ -121,13 +117,14 @@ const userHandlers = {
 
         user.populateUserInfo(req.user);
 
-        if (options.editBio && !user.userCanEditMetadata) return render.permissionError(req, res);
+        if (editBio && !user.userCanEditMetadata) return render.permissionError(req, res);
 
-        if (decodeURIComponent(user.urlName) !== name) return res.redirect(`/user/${user.urlName}`);
+        if (decodeURIComponent(user.urlName ?? '') !== name)
+          return res.redirect(`/user/${user.urlName}`);
 
         await userHandlers.sendUserPage(req, res, user, {
-          editBio: options.editBio,
-          bioRevID: options.editBio ? user.meta?._revID : undefined,
+          editBio,
+          bioRevID: editBio ? user.meta?._revID : undefined,
         });
       } catch (error) {
         return userHandlers.getUserNotFoundHandler(req, res, next, name)(error);
@@ -222,26 +219,15 @@ const userHandlers = {
     );
   },
 
-  getUserFeedHandler(options) {
-    options = Object.assign(
-      {
-        format: undefined,
-      },
-      options
-    );
-
+  getUserFeedHandler({ format }: { format?: string } = {}) {
     return async (req: HandlerRequest, res: HandlerResponse, next: HandlerNext) => {
       const { name } = req.params;
-      let offsetDate;
-      if (req.params.utcisodate) {
-        offsetDate = new Date(req.params.utcisodate);
-        if (!offsetDate || offsetDate == 'Invalid Date') offsetDate = null;
-      }
+      const offsetDate = coerceDate(req.params.utcisodate);
 
       try {
         const user = await User.findByURLName(name);
 
-        if (decodeURIComponent(user.urlName) !== name) {
+        if (decodeURIComponent(user.urlName ?? '') !== name) {
           // Redirect to chosen display form
           return res.redirect(
             `/user/${user.urlName}/feed` + (offsetDate ? `/before/${offsetDate.toISOString()}` : '')
@@ -249,7 +235,7 @@ const userHandlers = {
         }
 
         reviewHandlers.getFeedHandler({
-          format: options.format,
+          format,
           titleKey: 'user feed',
           titleParam: user.displayName,
           createdBy: user.id,
@@ -269,7 +255,7 @@ const userHandlers = {
     };
   },
 
-  sendUserNotFound(req, res, name) {
+  sendUserNotFound(req: HandlerRequest, res: HandlerResponse, name: string) {
     res.status(404);
     render.template(req, res, 'no-user', {
       titleKey: 'user not found',
@@ -277,9 +263,14 @@ const userHandlers = {
     });
   },
 
-  getUserNotFoundHandler(req, res, next, name) {
-    return error => {
-      if (error.name == 'DocumentNotFound' || error.name == 'DocumentNotFoundError')
+  getUserNotFoundHandler(
+    req: HandlerRequest,
+    res: HandlerResponse,
+    next: HandlerNext,
+    name: string
+  ) {
+    return (error: unknown) => {
+      if (hasErrorName(error, 'DocumentNotFound', 'DocumentNotFoundError'))
         userHandlers.sendUserNotFound(req, res, name);
       else return next(error);
     };

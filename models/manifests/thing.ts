@@ -13,6 +13,7 @@ import ReportedError from '../../util/reported-error.ts';
 import urlUtils from '../../util/url-utils.ts';
 import type { FileInstance } from './file.ts';
 import type { ReviewInstance } from './review.ts';
+import { neverNull, persistedID } from './schema-types.ts';
 import type { UserAccessContext } from './user.ts';
 
 const { mlString, types } = dal;
@@ -110,10 +111,10 @@ const thingManifest = {
   tableName: 'things',
   hasRevisions: true as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
 
     // Array of URLs (first is primary)
-    urls: types.array(types.string().validator(validateURL)),
+    urls: types.array(neverNull(types.string().validator(validateURL))),
 
     // JSONB multilingual fields
     label: mlString.getSafeTextSchema({ maxLength: 256 }),
@@ -154,25 +155,28 @@ const thingManifest = {
     description: types
       .virtual()
       .returns<MultilingualString | undefined>()
-      .default(function () {
-        const metadata =
-          typeof this.getValue === 'function' ? this.getValue('metadata') : this.metadata;
+      .default(function (this: ModelInstance) {
+        const metadata = (
+          typeof this.getValue === 'function' ? this.getValue('metadata') : this.metadata
+        ) as MetadataData | null | undefined;
         return metadata?.description;
       }),
     subtitle: types
       .virtual()
       .returns<MultilingualString | undefined>()
-      .default(function () {
-        const metadata =
-          typeof this.getValue === 'function' ? this.getValue('metadata') : this.metadata;
+      .default(function (this: ModelInstance) {
+        const metadata = (
+          typeof this.getValue === 'function' ? this.getValue('metadata') : this.metadata
+        ) as MetadataData | null | undefined;
         return metadata?.subtitle;
       }),
     authors: types
       .virtual()
       .returns<MultilingualString[] | undefined>()
-      .default(function () {
-        const metadata =
-          typeof this.getValue === 'function' ? this.getValue('metadata') : this.metadata;
+      .default(function (this: ModelInstance) {
+        const metadata = (
+          typeof this.getValue === 'function' ? this.getValue('metadata') : this.metadata
+        ) as MetadataData | null | undefined;
         return metadata?.authors;
       }),
 
@@ -225,7 +229,7 @@ export type ThingInstanceMethodsMap = {
   getSourceIDsOfActiveSyncs(): string[];
   addFile(file: FileInstance): void;
   updateSlug(
-    userID: string,
+    userID: string | undefined,
     language?: string
   ): Promise<ThingInstanceBase & ThingInstanceMethodsMap>;
   addFilesByIDsAndSave(

@@ -7,12 +7,31 @@ import type { ReviewFeedResult } from '../../models/manifests/review.ts';
 import Review from '../../models/review.ts';
 // Internal dependencies
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
+import { getLatestDate } from '../../util/date.ts';
 import feeds from '../helpers/feeds.ts';
 import render from '../helpers/render.ts';
 
+interface ReviewFeedHandlerOptions {
+  titleKey?: string;
+  titleParam?: string | null;
+  template?: string;
+  onlyTrusted?: boolean;
+  deferPageHeader?: boolean;
+  limit?: number;
+  createdBy?: string;
+  extraVars?: Record<string, unknown>;
+  atomURLPrefix?: string;
+  atomURLTitleKey?: string;
+  htmlURL?: string;
+  /** Machine-readable output format; the HTML template is used if unset. */
+  format?: string;
+  /** Link to the next page, with `%isodate` as the offset placeholder. */
+  paginationURL?: string;
+}
+
 const reviewHandlers = {
-  getFeedHandler(options) {
-    options = Object.assign(
+  getFeedHandler(feedOptions: ReviewFeedHandlerOptions = {}) {
+    const options = Object.assign(
       {
         // Defaults
         titleKey: 'feed',
@@ -33,7 +52,7 @@ const reviewHandlers = {
         atomURLTitleKey: 'atom feed of all reviews',
         htmlURL: '/feed',
       },
-      options
+      feedOptions
     );
 
     return async (req: HandlerRequest, res: HandlerResponse, next: HandlerNext) => {
@@ -64,8 +83,6 @@ const reviewHandlers = {
           const feedItems = result.feedItems ?? [];
           const nextOffsetDate = result.offsetDate;
 
-          let updatedDate;
-
           feedItems.forEach(item => {
             item.populateUserInfo?.(req.user);
             if (item.thing) item.thing.populateUserInfo?.(req.user);
@@ -73,10 +90,10 @@ const reviewHandlers = {
             // Compute isLongReview flag for collapsible pattern
             const htmlContent = item.html?.[item.originalLanguage || 'en'] || '';
             item.isLongReview = htmlContent.length > 500;
-
-            // For Atom feed - most recently modified item in the result set
-            if (!updatedDate || item._revDate > updatedDate) updatedDate = item._revDate;
           });
+
+          // For Atom feed - most recently modified item in the result set
+          const updatedDate = getLatestDate(feedItems.map(item => item._revDate));
 
           let paginationURL;
           if (nextOffsetDate) {

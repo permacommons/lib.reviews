@@ -6,6 +6,7 @@ import dal from 'rev-dal';
 import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { InferInstance, ModelManifest } from 'rev-dal/lib/model-manifest';
+import { persistedID } from './schema-types.ts';
 import type { UserView } from './user.ts';
 
 const { types } = dal;
@@ -14,10 +15,7 @@ const inviteLinkManifest = {
   tableName: 'invite_links',
   hasRevisions: false as const,
   schema: {
-    id: types
-      .string()
-      .uuid(4)
-      .default(() => randomUUID()),
+    id: persistedID().default(() => randomUUID()),
     createdBy: types.string().uuid(4).required(true),
     createdOn: types.date().default(() => new Date()),
     usedBy: types.string().uuid(4),

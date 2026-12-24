@@ -1,6 +1,7 @@
 import dal from 'rev-dal';
 import type { ManifestBundle } from 'rev-dal/lib/create-model';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
+import { persistedID } from './schema-types.ts';
 
 const { types } = dal;
 
@@ -8,7 +9,7 @@ const teamJoinRequestManifest = {
   tableName: 'team_join_requests',
   hasRevisions: false as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
     teamID: types.string().uuid(4).required(true),
     userID: types.string().uuid(4).required(true),
     status: types.string().default('pending'),

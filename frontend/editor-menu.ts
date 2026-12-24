@@ -184,9 +184,10 @@ function insertMediaItem(nodeTypes: MediaNodeTypes, schema: Schema): MenuItem {
             callbackAttrs.description = callbackAttrs.alt;
             Reflect.deleteProperty(callbackAttrs, 'alt');
           }
-          let tr = view.state.tr.replaceSelectionWith(
-            nodeTypes[nodeType].createAndFill(callbackAttrs as Attrs)
-          );
+          const mediaNode = nodeTypes[nodeType].createAndFill(callbackAttrs as Attrs);
+          if (!mediaNode) return;
+
+          let tr = view.state.tr.replaceSelectionWith(mediaNode);
           if (callbackAttrs.caption && callbackAttrs.caption.length)
             tr = addCaption({
               description: callbackAttrs.caption + '\n',
@@ -331,7 +332,10 @@ function uploadModalItem(mediaNodes: MediaNodeTypes, schema: Schema): MenuItem {
         };
         const nodeType = guessMediaType(attrs.src) as MediaKind;
         const description = generateDescriptionFromUpload(firstUpload);
-        let tr = state.tr.replaceSelectionWith(mediaNodes[nodeType].createAndFill(attrs as Attrs));
+        const mediaNode = mediaNodes[nodeType].createAndFill(attrs as Attrs);
+        if (!mediaNode) return;
+
+        let tr = state.tr.replaceSelectionWith(mediaNode);
         tr = addCaption({ description, schema, state, transaction: tr });
         dispatch(tr);
 
@@ -403,7 +407,7 @@ function formatCustomWarningItem(nodeType: NodeType): MenuItem {
             required: true,
           }),
         },
-        callback(attrs) {
+        callback(attrs: Attrs) {
           // Used to translate node back into markdown
           const warningAttrs = attrs as MediaAttributes;
           warningAttrs.markup = `warning ${warningAttrs.message}`;

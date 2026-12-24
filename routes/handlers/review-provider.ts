@@ -23,6 +23,7 @@ import search from '../../search.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
 import getMessages from '../../util/get-messages.ts';
+import hasErrorName from '../../util/has-error-name.ts';
 import md, { getMarkdownMessageKeys } from '../../util/md.ts';
 import ReportedError from '../../util/reported-error.ts';
 import urlUtils from '../../util/url-utils.ts';
@@ -52,14 +53,14 @@ import AbstractBREADProvider from './abstract-bread-provider.ts';
 type ReviewFormValues = {
   // From form parsing
   url?: string;
-  title?: MultilingualString;
+  title?: MultilingualString | null;
   label?: MultilingualString;
-  text?: MultilingualString;
-  html?: MultilingualString;
+  text?: MultilingualString | null;
+  html?: MultilingualString | null;
   starRating?: number;
-  originalLanguage?: string;
+  originalLanguage?: string | null;
   teams?: string[] | TeamInstance[]; // UUIDs from form, resolved to TeamInstance[] by resolveTeamData()
-  socialImageID?: string;
+  socialImageID?: string | null;
   files?: string[];
 
   // Set programmatically for creation/persistence
@@ -78,6 +79,9 @@ type ReviewFormValues = {
 // Use manifest type for actual review instances loaded from DB
 type ReviewInstance = ManifestReviewInstance;
 
+// Reviews passed to handlers always have their subject loaded, see loadData()
+type ReviewWithThing = ReviewInstance & { thing: ThingInstance };
+
 type TeamInstance = TeamManifestInstance & Record<string, unknown>;
 type ReviewSchemaResult = ReturnType<typeof buildReviewSchema>;
 type ReviewFormSchema = ReviewSchemaResult['schema'];
@@ -85,7 +89,7 @@ type ParsedReviewForm = z.infer<ReviewFormSchema>;
 
 const sanitizeText = (value: string) => escapeHTML(value.trim());
 const normalizeURL = (value: unknown) => urlUtils.normalize(String(value ?? '').trim());
-const normalizeReviewBody = (body: Record<string, unknown>) => ({
+const normalizeReviewBody = (body: Record<string, unknown>): Record<string, unknown> => ({
   ...body,
   teams: body.teams ?? body['teams[]'],
   files: body.files ?? body['files[]'],
@@ -333,6 +337,11 @@ const getSubmittedTeamIDs = (body: unknown): string[] | undefined => {
   return value.split(',').filter(Boolean).sort();
 };
 
+const getReviewThing = (review: ReviewInstance): ThingInstance => {
+  if (!review.thing) throw new Error(`Subject of review ${review.id} could not be loaded.`);
+  return review.thing;
+};
+
 // Values an edit in the given language may overwrite
 const selectEditedReviewValues = (review: ReviewInstance, language: string) => [
   review.title?.[language],
@@ -381,8 +390,8 @@ class ReviewProvider extends AbstractBREADProvider {
     let titleParam;
     if (review.thing) {
       if (review.thing.label)
-        titleParam = mlString.resolve(this.req.locale, review.thing.label).str;
-      else titleParam = urlUtils.prettify(review.thing.urls[0]);
+        titleParam = mlString.resolve(this.req.locale, review.thing.label)?.str;
+      else if (review.thing.urls?.length) titleParam = urlUtils.prettify(review.thing.urls[0]);
     }
 
     // No permission checks on reads, so we have to do this manually
@@ -394,7 +403,7 @@ class ReviewProvider extends AbstractBREADProvider {
       titleKey: titleParam ? 'review of' : 'review',
       titleParam,
       deferPageHeader: true,
-      socialImage: review.socialImage
+      socialImage: review.socialImage?.name
         ? encodeURIComponent(review.socialImage.name)
         : review.headerImage,
       review,
@@ -409,7 +418,7 @@ class ReviewProvider extends AbstractBREADProvider {
     let showLanguageNotice = true;
 
     // Load user's teams for the form
-    if (user && user.id) {
+    if (user?.urlName) {
       try {
         const userWithTeams = await User.findByURLName(user.urlName, { withTeams: true });
         user.teams = userWithTeams.teams;
@@ -447,8 +456,7 @@ class ReviewProvider extends AbstractBREADProvider {
       if (thing && thing.files) formValues.uploads = thing.files;
     }
 
-    if (user.suppressedNotices && user.suppressedNotices.indexOf('language-notice-review') !== -1)
-      showLanguageNotice = false;
+    if (user?.suppressedNotices?.includes('language-notice-review')) showLanguageNotice = false;
 
     this.renderTemplate(
       'review-form',
@@ -479,7 +487,7 @@ class ReviewProvider extends AbstractBREADProvider {
     );
   }
 
-  async addFromThing_GET(thing) {
+  async addFromThing_GET(thing: ThingInstance): Promise<void> {
     try {
       const reviews = await thing.getReviewsByUser(this.req.user);
       if (reviews.length) {
@@ -559,7 +567,7 @@ class ReviewProvider extends AbstractBREADProvider {
     formValues.createdOn = new Date();
 
     this.resolveTeamData(formValues)
-      .then(() => File.getMultipleNotStaleOrDeleted(formValues.files))
+      .then(() => File.getMultipleNotStaleOrDeleted(formValues.files ?? []))
       .then(async (uploadedFiles: FileInstance[]) => {
         const reviewObj = Object.assign({}, formValues);
 
@@ -582,61 +590,63 @@ class ReviewProvider extends AbstractBREADProvider {
           files: formValues.files,
         })
           .then((review: ReviewInstance) => {
-            this.req.app.locals.webHooks.trigger('newReview', {
+            const user = this.signedInUser;
+            const thingOfReview = getReviewThing(review);
+            this.req.app.locals.webHooks?.trigger('newReview', {
               event: 'new-review',
-              data: this.getWebHookData(review, this.req.user),
+              data: this.getWebHookData(review, thingOfReview, user),
             });
 
-            User.filterWhere({ id: this.req.user.id })
+            User.filterWhere({ id: user.id })
               .increment('inviteLinkCount', { by: 1 })
               .then(() => {
-                this.res.redirect(`/${review.thing.id}#your-review`);
+                this.res.redirect(`/${thingOfReview.id}#your-review`);
                 search.indexReview(review);
-                search.indexThing(review.thing);
+                search.indexThing(thingOfReview);
               })
               .catch(this.next); // Problem updating invite count
           })
           .catch(async error => {
-            this.req.flashError(error);
+            this.req.flashError?.(error);
             await this.add_GET(formValues, thing);
           });
       })
       .catch(async error => {
-        this.req.flashError(error);
+        this.req.flashError?.(error);
         await this.add_GET(formValues, thing);
       });
   }
 
-  async loadData(): Promise<ReviewInstance> {
-    const review = await Review.getWithData(this.id);
+  async loadData(): Promise<ReviewWithThing> {
+    const review = await Review.getWithData(this.requiredID);
     if (!review) {
       throw new Error(`Review ${this.id} not found`);
     }
     // For permission checks on associated thing
-    review.thing.populateUserInfo(this.req.user);
-    return review;
+    getReviewThing(review).populateUserInfo(this.req.user);
+    return review as ReviewWithThing;
   }
 
   loadThing(): Promise<ThingInstance> {
     // Ensure we show "thing not found" error if user tries to create
     // review from a nonexistent/stale/deleted thing
     this.messageKeyPrefix = 'thing';
-    return slugs.resolveAndLoadThing(this.req, this.res, this.id) as Promise<ThingInstance>;
+    return slugs.resolveAndLoadThing(this.req, this.res, this.requiredID) as Promise<ThingInstance>;
   }
 
   loadTeam(): Promise<TeamInstance> {
     this.messageKeyPrefix = 'team';
-    return slugs.resolveAndLoadTeam(this.req, this.res, this.id) as Promise<TeamInstance>;
+    return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID) as Promise<TeamInstance>;
   }
 
-  async edit_GET(review: ReviewInstance): Promise<void> {
+  async edit_GET(review: ReviewWithThing): Promise<void> {
     this.editing = true;
     this.revID = review._revID;
     this.teamIDs = getTeamIDs(review);
     await this.add_GET(review, review.thing);
   }
 
-  async edit_POST(review: ReviewInstance): Promise<void> {
+  async edit_POST(review: ReviewWithThing): Promise<void> {
     const languageValue = this.req.body?.['review-language'];
     const language =
       typeof languageValue === 'string' ? languageValue : (review.originalLanguage ?? 'en');
@@ -686,7 +696,7 @@ class ReviewProvider extends AbstractBREADProvider {
     }
 
     const abort = async (error?: unknown) => {
-      if (error) this.req.flashError(error);
+      if (error) this.req.flashError?.(error);
       await this.add_GET(formValues, review.thing);
     };
 
@@ -707,7 +717,7 @@ class ReviewProvider extends AbstractBREADProvider {
     };
 
     this.resolveTeamData(formValues)
-      .then(() => File.getMultipleNotStaleOrDeleted(formValues.files))
+      .then(() => File.getMultipleNotStaleOrDeleted(formValues.files ?? []))
       .then(async (uploadedFiles: FileInstance[]) => {
         formValues.uploads = review.thing.files
           ? uploadedFiles.concat(review.thing.files)
@@ -731,7 +741,7 @@ class ReviewProvider extends AbstractBREADProvider {
 
         // Save the edit
         review
-          .newRevision(this.req.user, {
+          .newRevision(this.signedInUser, {
             tags: ['edit-via-form'],
           })
           .then(async newRev => {
@@ -752,7 +762,7 @@ class ReviewProvider extends AbstractBREADProvider {
             titleTranslations[language] = formTitles[language] ?? '';
             textTranslations[language] = formTexts[language] ?? '';
             htmlTranslations[language] = formHtml[language] ?? '';
-            newRev.starRating = f.starRating;
+            if (f.starRating !== undefined) newRev.starRating = f.starRating;
             // After resolveTeamData(), teams is always TeamInstance[]
             newRev.teams = f.teams as TeamInstance[];
             newRev.thing = review.thing;
@@ -773,7 +783,7 @@ class ReviewProvider extends AbstractBREADProvider {
 
   // Save an edited review, and associate any newly uploaded files with the
   // review subject
-  async saveNewRevisionAndFiles(newRev: ReviewInstance, files: string[]): Promise<void> {
+  async saveNewRevisionAndFiles(newRev: ReviewInstance, files?: string[]): Promise<void> {
     await newRev.saveAll({
       teams: true,
       thing: true,
@@ -796,13 +806,9 @@ class ReviewProvider extends AbstractBREADProvider {
     try {
       formValues.teams = await Promise.all(queries);
     } catch (error) {
-      if (
-        error.name == 'DocumentNotFound' ||
-        error.name == 'DocumentNotFoundError' ||
-        error.name == 'RevisionDeletedError'
-      )
+      if (hasErrorName(error, 'DocumentNotFound', 'DocumentNotFoundError', 'RevisionDeletedError'))
         throw new ReportedError({
-          parentError: error,
+          parentError: error instanceof Error ? error : undefined,
           userMessage: 'submitted team could not be found',
         });
       else throw error;
@@ -840,7 +846,7 @@ class ReviewProvider extends AbstractBREADProvider {
     });
   }
 
-  async delete_POST(review: ReviewInstance): Promise<void> {
+  async delete_POST(review: ReviewWithThing): Promise<void> {
     const schema = buildDeleteReviewSchema(this.req);
     const parseResult = schema.safeParse(this.req.body);
 
@@ -873,9 +879,12 @@ class ReviewProvider extends AbstractBREADProvider {
       }
     }
 
-    const deleteFunc = withThing ? review.deleteAllRevisionsWithThing : review.deleteAllRevisions;
+    const user = this.signedInUser;
+    const deletion: Promise<unknown> = withThing
+      ? review.deleteAllRevisionsWithThing(user)
+      : review.deleteAllRevisions(user);
 
-    Promise.resolve(deleteFunc.call(review, this.req.user))
+    deletion
       .then(() => {
         this.renderTemplate('review-deleted', {
           titleKey: 'review deleted',
@@ -888,18 +897,18 @@ class ReviewProvider extends AbstractBREADProvider {
 
   // Return data for easy external processing after publication, e.g. via IRC
   // feeds
-  getWebHookData(review: ReviewInstance, user: HandlerRequest['user']) {
+  getWebHookData(review: ReviewInstance, thing: ThingInstance, user: Express.User) {
     return {
       title: review.title,
-      thingURLs: review.thing.urls,
-      thingLabel: review.thing.label,
+      thingURLs: thing.urls,
+      thingLabel: thing.label,
       starRating: review.starRating,
       html: review.html,
       text: review.text,
       createdOn: review.createdOn,
       author: user.displayName,
       reviewURL: `${config.qualifiedURL}review/${review.id}`,
-      thingURL: `${config.qualifiedURL}thing/${review.thing.id}`,
+      thingURL: `${config.qualifiedURL}thing/${thing.id}`,
       authorURL: `${config.qualifiedURL}user/${user.urlName}`,
     };
   }

@@ -8,7 +8,7 @@
  */
 export interface FrontendConfig {
   editing?: boolean;
-  language?: string;
+  language: string;
   messages?: Record<string, string>;
   illegalUsernameCharacters?: string;
   userID?: string;

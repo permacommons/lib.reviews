@@ -16,16 +16,17 @@ const forms = {
     const captchaFormKey = String(formKey);
     const formsConfig = config.questionCaptcha.forms as unknown as Record<
       string,
-      string | undefined
+      number | undefined
     >;
     const id = formsConfig[captchaFormKey];
 
     if (id) {
+      const captcha = config.questionCaptcha.captchas[id];
       return {
         id,
-        question: req.__(config.questionCaptcha.captchas[id].questionKey),
-        placeholder: req.__(config.questionCaptcha.captchas[id].placeholderKey),
-        captcha: config.questionCaptcha.captchas[id],
+        question: req.__(captcha.questionKey),
+        placeholder: captcha.placeholderKey ? req.__(captcha.placeholderKey) : undefined,
+        captcha,
       };
     }
     return undefined;

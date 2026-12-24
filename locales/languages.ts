@@ -200,9 +200,7 @@ const languages = {
    * For applications where "undetermined" is a permitted value, i.e. storage.
    */
   getValidLanguagesAndUndetermined(): LocaleCodeWithUndetermined[] {
-    const arr = this.getValidLanguages();
-    arr.push('und');
-    return arr;
+    return [...this.getValidLanguages(), 'und'];
   },
 
   /**

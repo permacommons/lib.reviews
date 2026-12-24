@@ -361,14 +361,15 @@ function setupSearch(): void {
     query = query.trim();
     if (query) {
       $.get(`/api/suggest/thing/${encodeURIComponent(query)}`).done((res: SuggestResponse) => {
-        if (time < this.latestQuery) return;
+        if (this.latestQuery !== undefined && time < this.latestQuery) return;
 
         this.results = [];
         if (res.results) {
           let seenIDs: string[] = [];
 
+          const { results } = res;
           let processLabelKey = (labelKey: string, labelLanguage: string) => {
-            for (let label of res.results![labelKey]) {
+            for (let label of results[labelKey] ?? []) {
               if (seenIDs.indexOf(label._id) !== -1) continue;
               seenIDs.push(label._id);
 
@@ -381,7 +382,7 @@ function setupSearch(): void {
 
               this.results.push(suggestion);
             }
-            Reflect.deleteProperty(res.results!, labelKey);
+            Reflect.deleteProperty(results, labelKey);
           };
 
           let myLabelKey = `labels-${window.config?.language || 'en'}`;
@@ -411,7 +412,7 @@ function showInputHelp(this: HTMLElement): void {
   $('.help-text').hide();
   $(`#${id}-help`).show();
 
-  if (this.getBoundingClientRect && $(`label[for=${id}]`)[0]) {
+  if ($(`label[for=${id}]`)[0]) {
     let posHelp;
     let posLabel;
     posLabel = $(`label[for=${id}]`)[0].getBoundingClientRect();
@@ -548,12 +549,12 @@ function setupTabs(): void {
 
   // Tab switching
   tabs.forEach(button => {
-    button.addEventListener('click', function () {
-      const tabName = (this as HTMLElement).dataset.tab;
+    button.addEventListener('click', () => {
+      const tabName = (button as HTMLElement).dataset.tab;
       if (!tabName) return;
 
       tabs.forEach(btn => btn.classList.remove('active'));
-      this.classList.add('active');
+      button.classList.add('active');
 
       tabContents.forEach(content => content.classList.remove('active'));
       const activeContent = document.getElementById(`${tabName}-tab`);
@@ -686,7 +687,8 @@ function setupThemeSwitcher(): void {
 function initializePlugins(): void {
   $.fn.getEmptyInputs = function () {
     return this.filter(function () {
-      return this.value === undefined || String(this.value) === '';
+      const { value } = this as HTMLInputElement;
+      return value === undefined || String(value) === '';
     });
   };
 
@@ -713,7 +715,7 @@ function initializePlugins(): void {
 
     this.click(requiredFieldHandler);
 
-    function requiredFieldHandler(event: JQuery.ClickEvent) {
+    function requiredFieldHandler(this: HTMLElement, event: JQuery.ClickEvent) {
       $(
         `${formSelector}${requiredFieldsMessage},${formSelector}${formErrorMessage},${formSelector}label ${indicatorSelector}`
       ).hide();
@@ -788,7 +790,7 @@ function initializePlugins(): void {
   };
 
   $.fn.conditionalSwitcherClick = function (
-    eventHandler: (this: HTMLElement, event: JQuery.Event) => void
+    eventHandler: (this: HTMLElement, event: JQuery.TriggeredEvent) => void
   ) {
     this.click(function (event) {
       if ($(this).hasClass('switcher-option-selected')) return false;
@@ -849,7 +851,9 @@ function initializeLibreviews(): LibreviewsAPI {
 
   $('button[data-check-required]').attachRequiredFieldHandler();
 
-  $('input[data-auto-trim],textarea[data-auto-trim]').change(trimInput);
+  $<HTMLInputElement | HTMLTextAreaElement>(
+    'input[data-auto-trim],textarea[data-auto-trim]'
+  ).change(trimInput);
 
   setupPasswordReveal();
 

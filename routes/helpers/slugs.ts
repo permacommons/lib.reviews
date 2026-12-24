@@ -193,7 +193,7 @@ const redirectToCanonical = (
   res: Response,
   id: string,
   basePath: string,
-  canonicalSlugName?: string
+  canonicalSlugName?: string | null
 ) => {
   const targetSlug = canonicalSlugName ?? id;
   let newPath = basePath + encodeURIComponent(targetSlug);

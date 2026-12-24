@@ -5,6 +5,7 @@ import { Router } from 'express';
 
 import File, { type FileFeedResult, type FileInstance } from '../models/file.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
+import { coerceDate } from '../util/date.ts';
 import getResourceErrorHandler from './handlers/resource-error-handler.ts';
 import render from './helpers/render.ts';
 
@@ -25,9 +26,7 @@ router.get('/files', (req: FilesRouteRequest, res: FilesRouteResponse, next: Han
 router.get(
   '/files/before/:utcisodate',
   (req: FilesRouteRequest<{ utcisodate: string }>, res: FilesRouteResponse, next: HandlerNext) => {
-    let utcISODate = req.params.utcisodate;
-    let offsetDate = new Date(utcISODate);
-    if (Number.isNaN(offsetDate.getTime())) offsetDate = null;
+    const offsetDate = coerceDate(req.params.utcisodate);
 
     File.getFileFeed({ offsetDate })
       .then(feed => showFiles(req, res, feed))
@@ -76,10 +75,11 @@ router.post(
     File.getNotStaleOrDeleted(id)
       .then(file => {
         const titleKey = 'file deleted';
-        file.populateUserInfo(req.user);
-        if (!file.userCanDelete) return render.permissionError(req, res, { titleKey });
+        const { user } = req;
+        file.populateUserInfo(user);
+        if (!user || !file.userCanDelete) return render.permissionError(req, res, { titleKey });
 
-        deleteFile(req, file, req.user)
+        deleteFile(req, file, user)
           .then(() => {
             render.template(req, res, 'file-deleted', {
               file,
@@ -98,8 +98,11 @@ async function deleteFile(req: FilesRouteRequest, file: FileInstance, user: Expr
     deletedDir: string;
   };
 
-  const oldPath = path.join(uploadsDir, file.name);
-  const newPath = path.join(deletedDir, file.name);
+  const { name } = file;
+  if (!name) throw new Error(`File record ${file.id} does not have a filename.`);
+
+  const oldPath = path.join(uploadsDir, name);
+  const newPath = path.join(deletedDir, name);
 
   await file.deleteAllRevisions(user);
   await rename(oldPath, newPath);

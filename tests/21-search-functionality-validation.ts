@@ -155,7 +155,7 @@ test.serial('search performance with PostgreSQL JSONB fields', async t => {
   await ensureUserExists(dalFixture, testUserId, 'Performance User');
 
   // Create multiple things with complex JSONB data
-  const things = [];
+  const things: ThingInstance[] = [];
   for (let i = 0; i < 10; i++) {
     const thing = await Thing.createFirstRevision(testUser, { tags: ['create'] });
     thing.urls = [`https://example.com/perf-test-${i}`];
@@ -216,9 +216,9 @@ test.serial('search performance with PostgreSQL JSONB fields', async t => {
   });
   if (firstThing) {
     t.truthy(firstThing.metadata, 'Thing should have metadata');
-    t.truthy(firstThing.metadata.description, 'Thing should have description in metadata');
-    t.truthy(firstThing.metadata.subtitle, 'Thing should have subtitle in metadata');
-    t.truthy(firstThing.metadata.authors, 'Thing should have authors in metadata');
+    t.truthy(firstThing.metadata?.description, 'Thing should have description in metadata');
+    t.truthy(firstThing.metadata?.subtitle, 'Thing should have subtitle in metadata');
+    t.truthy(firstThing.metadata?.authors, 'Thing should have authors in metadata');
   }
 });
 

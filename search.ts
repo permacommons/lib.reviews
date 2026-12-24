@@ -403,7 +403,7 @@ const search = {
       body: {
         createdOn: thing.createdOn,
         label: mlString.stripHTML(thing.label),
-        aliases: mlString.stripHTMLFromArrayValues(thing.aliases),
+        aliases: thing.aliases ? mlString.stripHTMLFromArrayValues(thing.aliases) : thing.aliases,
         description: mlString.stripHTML(description),
         subtitle: mlString.stripHTML(subtitle),
         authors: authors ? mlString.stripHTMLFromArray(authors) : authors,
@@ -559,9 +559,9 @@ const search = {
             analyzer: analyzers[lang],
             index_options: 'offsets', // for sentence-based highlighting
           },
+          ...(completionMapping && { completion: search.getCompletionMapping() }),
         },
       };
-      if (completionMapping) obj.properties[lang].fields.completion = search.getCompletionMapping();
     }
 
     // Add remaining languages so we can do completion & offsets for those

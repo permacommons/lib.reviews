@@ -5,6 +5,7 @@ import languages from '../locales/languages.ts';
 import type { TeamInstance } from '../models/manifests/team.ts';
 import TeamJoinRequest from '../models/team-join-request.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
+import { coerceDate } from '../util/date.ts';
 import getResourceErrorHandler from './handlers/resource-error-handler.ts';
 import TeamProvider from './handlers/team-provider.ts';
 import render from './helpers/render.ts';
@@ -40,8 +41,7 @@ router.get(
     res: TeamRouteResponse,
     next: HandlerNext
   ) => {
-    let offsetDate = new Date(req.params.utcisodate);
-    if (Number.isNaN(offsetDate.getTime())) offsetDate = null;
+    const offsetDate = coerceDate(req.params.utcisodate);
 
     let teamProvider = new TeamProvider(req, res, next, {
       action: 'feed',

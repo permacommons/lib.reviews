@@ -2,6 +2,7 @@ import dal from 'rev-dal';
 import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
+import { persistedID } from './schema-types.ts';
 
 const { types } = dal;
 
@@ -27,7 +28,7 @@ const thingSlugManifest = {
   tableName: 'thing_slugs',
   hasRevisions: false as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
     thingID: types.string().uuid(4).required(true),
     slug: types.string().max(255).required(true),
     createdOn: types.date().default(() => new Date()),

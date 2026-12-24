@@ -101,10 +101,10 @@ router.get(
 
         // Simplify ElasticSearch result structure for API use (flatten, strip
         // metadata; strip unneeded source data)
-        const suggestions = results.suggest;
+        const suggestions: Record<string, unknown> = {};
         rv.results = suggestions;
-        for (const key of Object.keys(suggestions)) {
-          const entries = suggestions[key][0].options;
+        for (const [key, [suggestion]] of Object.entries(results.suggest)) {
+          const entries = suggestion.options;
           for (const option of entries) {
             option.urlID = option._source.urlID;
             option.urls = option._source.urls;

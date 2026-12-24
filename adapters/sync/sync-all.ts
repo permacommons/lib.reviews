@@ -23,7 +23,7 @@ async function syncAll(): Promise<void> {
 
   // Reset sync settings to ensure model-side mutations are applied consistently.
   for (const thing of things) {
-    thing.setURLs(thing.urls);
+    thing.setURLs(thing.urls ?? []);
   }
 
   await Promise.all(

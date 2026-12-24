@@ -6,6 +6,7 @@ import type { InferData, ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { InstanceMethod, RevisionActor } from 'rev-dal/lib/model-types';
 import languages from '../../locales/languages.ts';
 import type { FileInstance } from './file.ts';
+import { persistedID } from './schema-types.ts';
 import type { TeamInstance } from './team.ts';
 import type { ThingInstance } from './thing.ts';
 import type { UserAccessContext, UserView } from './user.ts';
@@ -19,7 +20,7 @@ export const reviewOptions = {
 
 export interface ReviewFeedOptions {
   createdBy?: string;
-  offsetDate?: Date;
+  offsetDate?: Date | null;
   onlyTrusted?: boolean;
   thingID?: string;
   withThing?: boolean;
@@ -39,7 +40,7 @@ export interface ReviewCreateOptions {
 }
 
 export interface ReviewValidateSocialImageOptions {
-  socialImageID?: string;
+  socialImageID?: string | null;
   newFileIDs?: string[];
   fileObjects?: Array<FileInstance | { id: string }>;
 }
@@ -48,7 +49,7 @@ const reviewManifest = {
   tableName: 'reviews',
   hasRevisions: true as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
 
     // CamelCase schema fields that map to snake_case database columns
     thingID: types.string().uuid(4).required(true),
@@ -155,12 +156,13 @@ type ReviewData = InferData<typeof reviewManifest.schema>;
 /**
  * Input for creating a review - combines schema fields with additional create-time data.
  */
-export type ReviewInputObject = Partial<ReviewData> & {
-  url?: string;
-  thing?: ThingInstance;
-  label?: MultilingualString;
-  teams?: TeamInstance[];
-};
+export type ReviewInputObject = Partial<ReviewData> &
+  Pick<ReviewData, 'createdBy' | 'createdOn' | 'starRating'> & {
+    url?: string;
+    thing?: ThingInstance;
+    label?: MultilingualString;
+    teams?: TeamInstance[];
+  };
 
 export type ReviewModel = ReviewTypes['Model'] & { options: typeof reviewOptions };
 

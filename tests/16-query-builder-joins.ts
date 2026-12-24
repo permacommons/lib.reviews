@@ -1,5 +1,6 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { ReviewInstance } from '../models/manifests/review.ts';
 import { ensureUserExists } from './helpers/dal-helpers-ava.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
@@ -397,7 +398,7 @@ test.serial('QueryBuilder supports ordering and limiting', async t => {
   await thing.save();
 
   // Create multiple reviews with different dates
-  const reviews = [];
+  const reviews: ReviewInstance[] = [];
   for (let i = 0; i < 3; i++) {
     const review = await Review.createFirstRevision(testUser, { tags: ['create'] });
     review.thingID = thing.id;
@@ -434,7 +435,7 @@ test.serial('QueryBuilder supports offset for pagination', async t => {
   await thing.save();
 
   // Create multiple reviews for pagination testing
-  const reviews = [];
+  const reviews: ReviewInstance[] = [];
   for (let i = 0; i < 5; i++) {
     const review = await Review.createFirstRevision(testUser, { tags: ['create'] });
     review.thingID = thing.id;
@@ -875,6 +876,7 @@ test.serial('Model.addManyRelated throws error for non-junction relations', asyn
   // Try to use addManyRelated on a direct relation (not through a junction table)
   // Using Thing model's 'reviews' relation which is a direct one-to-many
   const Thing = dalFixture.getModel('things');
+  if (!Thing) return t.fail('Thing model should be registered');
 
   const error = await t.throwsAsync(
     async () => await Thing.addManyRelated('reviews', 'some-thing-id', ['review-id']),

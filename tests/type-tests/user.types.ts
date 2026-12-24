@@ -44,9 +44,9 @@ expectTypeOf(user.prefersRichTextEditor).toEqualTypeOf<boolean | null | undefine
 expectTypeOf(user.suppressedNotices).toEqualTypeOf<string[] | null | undefined>();
 
 // Virtual fields - computed properties defined with types.virtual().returns<T>()
-expectTypeOf(user.urlName).toEqualTypeOf<string | undefined>();
-expectTypeOf(user.userCanEditMetadata).toEqualTypeOf<boolean>();
-expectTypeOf(user.userCanUploadTempFiles).toEqualTypeOf<boolean>();
+expectTypeOf(user.urlName).toEqualTypeOf<string | null | undefined>();
+expectTypeOf(user.userCanEditMetadata).toEqualTypeOf<boolean | null | undefined>();
+expectTypeOf(user.userCanUploadTempFiles).toEqualTypeOf<boolean | null | undefined>();
 
 // Relation fields - typed via intersection pattern (strongly typed, not ModelInstance)
 expectTypeOf(user.meta).toEqualTypeOf<UserMetaInstance | undefined>();

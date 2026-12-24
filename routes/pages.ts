@@ -54,8 +54,8 @@ async function resolveMultilingualTemplate(
   if (locale && !templateLanguages.includes(locale as LocaleCodeWithUndetermined))
     templateLanguages.unshift(locale as LocaleCodeWithUndetermined);
 
-  const getRelPath = language => `multilingual/${templateName}-${language}`,
-    getAbsPath = relPath => path.join(runtimeRoot, 'views', `${relPath}.hbs`);
+  const getRelPath = (language: string) => `multilingual/${templateName}-${language}`,
+    getAbsPath = (relPath: string) => path.join(runtimeRoot, 'views', `${relPath}.hbs`);
 
   // Check existence of files, swallow errors
   const templateLookups = templateLanguages.map(language => {

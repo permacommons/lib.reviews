@@ -4,7 +4,10 @@ import config from 'config';
 import escapeHTML from 'escape-html';
 import i18n from 'i18n';
 import { RevisionConflictError } from 'rev-dal/lib/errors';
-import mlString, { type MultilingualString } from 'rev-dal/lib/ml-string';
+import mlString, {
+  type MultilingualRichText,
+  type MultilingualString,
+} from 'rev-dal/lib/ml-string';
 import { z } from 'zod';
 import BlogPost from '../../models/blog-post.ts';
 import type { TeamInstance as TeamManifestInstance } from '../../models/manifests/team.ts';
@@ -12,6 +15,7 @@ import type { TeamJoinRequestInstance } from '../../models/manifests/team-join-r
 import type { UserView } from '../../models/manifests/user.ts';
 import Team from '../../models/team.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
+import { getLatestDate } from '../../util/date.ts';
 import debug from '../../util/debug.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
 import {
@@ -136,8 +140,8 @@ const extractTeamFormValues = (
 const selectEditedTeamValues = (team: TeamInstance, language: string) => [
   team.name?.[language],
   team.motto?.[language],
-  team.description?.text?.[language],
-  team.rules?.text?.[language],
+  (team.description as MultilingualRichText | null | undefined)?.text?.[language],
+  (team.rules as MultilingualRichText | null | undefined)?.text?.[language],
   // Unchecked boxes may be stored as false or null
   Boolean(team.onlyModsCanBlog),
   Boolean(team.modApprovalToJoin),
@@ -292,13 +296,8 @@ class TeamProvider extends AbstractBREADProvider {
         debug.db(`Found action key: ${key}, extracted ID: ${id}, action: ${this.req.body[key]}`);
 
         // Check if we do in fact have a join request that matches the action ID
-        let requestIndex, requestObj;
-        joinRequests.forEach((request, index) => {
-          if (request.id == id) {
-            requestObj = request;
-            requestIndex = index;
-          }
-        });
+        const requestIndex = joinRequests.findIndex(request => request.id === id);
+        const requestObj = requestIndex === -1 ? undefined : joinRequests[requestIndex];
 
         debug.db(`Match found: ${!!requestObj}`);
 
@@ -373,12 +372,12 @@ class TeamProvider extends AbstractBREADProvider {
   }
 
   loadData(): Promise<TeamInstance> {
-    return slugs.resolveAndLoadTeam(this.req, this.res, this.id);
+    return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID);
   }
 
   // Show recent reviews on the team entry page
   loadDataWithMostRecentReview(): Promise<TeamInstance> {
-    return slugs.resolveAndLoadTeam(this.req, this.res, this.id, {
+    return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID, {
       withReviews: true,
       reviewLimit: 3,
     });
@@ -386,7 +385,7 @@ class TeamProvider extends AbstractBREADProvider {
 
   // This is for feed or feed/before/<date> requests
   loadDataWithFeed(): Promise<TeamInstance> {
-    return slugs.resolveAndLoadTeam(this.req, this.res, this.id, {
+    return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID, {
       withReviews: true,
       reviewLimit: 10,
       reviewOffsetDate: this.offsetDate || null,
@@ -394,7 +393,7 @@ class TeamProvider extends AbstractBREADProvider {
   }
 
   loadDataWithJoinRequestDetails(): Promise<TeamInstance> {
-    return slugs.resolveAndLoadTeam(this.req, this.res, this.id, {
+    return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID, {
       withJoinRequestDetails: true,
     });
   }
@@ -423,9 +422,10 @@ class TeamProvider extends AbstractBREADProvider {
     // Error messages from any join attempts
     let joinErrors = this.req.flash('joinErrors');
 
-    if (this.req.user && !team.userIsModerator && !team.userIsMember && team.joinRequests)
+    const { user } = this.req;
+    if (user && !team.userIsModerator && !team.userIsMember && team.joinRequests)
       team.joinRequests.forEach(request => {
-        if (request.userID === this.req.user.id) {
+        if (request.userID === user.id) {
           // Only show messages for pending or rejected requests, not withdrawn/approved
           if (request.status === 'pending') {
             this.req.flash('pageMessages', this.req.__('application received'));
@@ -520,7 +520,6 @@ class TeamProvider extends AbstractBREADProvider {
     // For machine-readable feeds
     if (this.format && typeof this.language === 'string') i18n.setLocale(this.req, this.language);
 
-    let updatedDate;
     reviews.forEach(review => {
       review.populateUserInfo(this.req.user);
       if (review.thing) review.thing.populateUserInfo(this.req.user);
@@ -528,10 +527,10 @@ class TeamProvider extends AbstractBREADProvider {
       // Compute isLongReview flag for collapsible pattern
       const htmlContent = review.html?.[review.originalLanguage || 'en'] || '';
       review.isLongReview = htmlContent.length > 500;
-
-      // For Atom feed - most recently modified item in the result set
-      if (!updatedDate || review._revDate > updatedDate) updatedDate = review._revDate;
     });
+
+    // For Atom feed - most recently modified item in the result set
+    const updatedDate = getLatestDate(reviews.map(review => review._revDate));
 
     const currentLocale = typeof this.req.locale === 'string' ? this.req.locale : 'en';
     let titleParam = mlString.resolve(currentLocale, team.name as MultilingualString)?.str ?? '';

@@ -5,6 +5,7 @@ import type { InferInstance, ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { ModelInstance } from 'rev-dal/lib/model-types';
 import languages from '../../locales/languages.ts';
 import type { ReviewInstance } from './review.ts';
+import { persistedID } from './schema-types.ts';
 import type { TeamJoinRequestInstance } from './team-join-request.ts';
 import type { UserAccessContext, UserView } from './user.ts';
 
@@ -40,7 +41,7 @@ const teamManifest = {
   tableName: 'teams',
   hasRevisions: true as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
     name: mlString.getSafeTextSchema({ maxLength: 100 }),
     motto: mlString.getSafeTextSchema({ maxLength: 200 }),
     description: mlString.getRichTextSchema(),

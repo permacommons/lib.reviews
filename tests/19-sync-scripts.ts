@@ -67,11 +67,11 @@ test.serial('sync scripts can be imported and work with PostgreSQL Thing model',
 
   // Find our test thing
   const foundThing = things.find(t => t.id === thing.id);
-  t.truthy(foundThing, 'Should find our test thing');
+  if (!foundThing) return t.fail('Should find our test thing');
   t.deepEqual(foundThing.urls, ['https://www.wikidata.org/wiki/Q42'], 'URLs should match');
 
   // Test that setURLs works (used by sync scripts)
-  foundThing.setURLs(foundThing.urls);
+  foundThing.setURLs(foundThing.urls ?? []);
   t.truthy(foundThing.sync, 'Sync settings should be configured');
   const syncConfig: ThingSyncConfiguration | undefined = foundThing.sync || undefined;
   t.truthy(syncConfig && hasSyncDescription(syncConfig), 'Description sync should be configured');
@@ -155,7 +155,7 @@ test.serial('adapter integration with PostgreSQL Thing model', async t => {
 
   // Test Wikidata adapter
   const wikidataAdapter = adapters.getAdapterForSource('wikidata');
-  t.truthy(wikidataAdapter, 'Should find Wikidata adapter');
+  if (!wikidataAdapter) return t.fail('Should find Wikidata adapter');
 
   // Test URL pattern matching
   t.true(wikidataAdapter.ask('https://www.wikidata.org/wiki/Q42'), 'Should match Wikidata URL');

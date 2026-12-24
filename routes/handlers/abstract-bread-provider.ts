@@ -22,6 +22,8 @@ type LoadDataHandler<T = unknown> = (this: AbstractBREADProvider) => Promise<T>;
 
 type PermissionCheck<T = unknown> = (this: AbstractBREADProvider, data: T) => boolean;
 
+type ActionMethod = 'GET' | 'POST';
+
 interface BreadAction<T = unknown> {
   GET?: ActionHandler<T>;
   POST?: ActionHandler<T>;
@@ -33,7 +35,14 @@ interface BreadAction<T = unknown> {
 
 interface BakeRouteDefinition {
   path: string;
-  methods: string[];
+  methods: ActionMethod[];
+}
+
+/** Resource whose permission flags reflect the current user. */
+interface PermissionCheckedResource {
+  populateUserInfo?(user: ProviderRequest['user']): void;
+  userCanEdit?: unknown;
+  userCanDelete?: unknown;
 }
 
 interface BakeRouteMap {
@@ -42,7 +51,7 @@ interface BakeRouteMap {
 
 interface ProviderOptions {
   action?: string;
-  method?: string;
+  method?: ActionMethod;
   id?: string;
   [key: string]: unknown;
 }
@@ -62,7 +71,7 @@ class AbstractBREADProvider {
   protected readonly actions: Record<string, BreadAction>;
   protected messageKeyPrefix: string;
   protected action: string;
-  protected method: string;
+  protected method: ActionMethod;
   protected id?: string;
   [key: string]: unknown;
 
@@ -164,7 +173,7 @@ class AbstractBREADProvider {
     this.messageKeyPrefix = '';
 
     // Defaults
-    const resolvedOptions = Object.assign(
+    const resolvedOptions: ProviderOptions = Object.assign(
       {
         action: 'add',
         method: 'GET',
@@ -176,11 +185,8 @@ class AbstractBREADProvider {
     Object.assign(this, resolvedOptions);
 
     this.action = String(resolvedOptions.action ?? 'add');
-    this.method = String(resolvedOptions.method ?? 'GET');
-    this.id =
-      typeof resolvedOptions.id === 'string' || resolvedOptions.id === undefined
-        ? (resolvedOptions.id as string | undefined)
-        : String(resolvedOptions.id);
+    this.method = resolvedOptions.method ?? 'GET';
+    this.id = resolvedOptions.id === undefined ? undefined : String(resolvedOptions.id);
 
     // Shortcuts to common helpers, which also lets us override these with
     // custom methods if appropriate
@@ -326,8 +332,23 @@ class AbstractBREADProvider {
     throw new Error('delete_POST must be implemented by subclasses.');
   }
 
-  loadData(): Promise<any> {
+  loadData(): Promise<unknown> {
     return Promise.reject(new Error('loadData must be implemented by subclasses.'));
+  }
+
+  /**
+   * User making the request, for handlers that only run after the
+   * `userIsSignedIn` check has passed.
+   */
+  protected get signedInUser(): Express.User {
+    if (!this.req.user) throw new Error('This action requires a signed-in user.');
+    return this.req.user;
+  }
+
+  /** ID or slug from the URL, for handlers whose route includes one. */
+  protected get requiredID(): string {
+    if (!this.id) throw new Error('This action requires a resource identifier.');
+    return this.id;
   }
 
   userIsSignedIn(): boolean {
@@ -349,7 +370,7 @@ class AbstractBREADProvider {
     } else return true;
   }
 
-  userCan(action: string, data: any): boolean {
+  userCan(action: string, data: PermissionCheckedResource): boolean {
     if (typeof data.populateUserInfo === 'function') data.populateUserInfo(this.req.user);
     if (action === 'edit' && data.userCanEdit) return true;
     else if (action === 'delete' && data.userCanDelete) return true;
@@ -361,11 +382,11 @@ class AbstractBREADProvider {
     }
   }
 
-  userCanEdit(data: any): boolean {
+  userCanEdit(data: PermissionCheckedResource): boolean {
     return this.userCan('edit', data);
   }
 
-  userCanDelete(data: any): boolean {
+  userCanDelete(data: PermissionCheckedResource): boolean {
     return this.userCan('delete', data);
   }
 
@@ -409,7 +430,11 @@ class AbstractBREADProvider {
   //
   // routes (optional) -- actions and associated Express routes that we want to
   //   set up. POST routes will only be created for add/edit/delete actions.
-  static bakeRoutes(this: typeof AbstractBREADProvider, resource: string, routes?: BakeRouteMap) {
+  static bakeRoutes(
+    this: typeof AbstractBREADProvider,
+    resource: string | null,
+    routes?: BakeRouteMap
+  ) {
     const Provider = this as typeof AbstractBREADProvider &
       (new (
         req: ProviderRequest,
@@ -418,9 +443,11 @@ class AbstractBREADProvider {
         options?: ProviderOptions
       ) => AbstractBREADProvider);
 
-    const resolvedRoutes = routes ?? this.getDefaultRoutes(resource);
+    if (!routes && !resource) throw new Error('Need either a resource name or a route map.');
 
-    function bakeRoute(action: string, method: string, idArray: string[]) {
+    const resolvedRoutes = routes ?? this.getDefaultRoutes(String(resource));
+
+    function bakeRoute(action: string, method: ActionMethod, idArray: string[]) {
       return (req: ProviderRequest, res: ProviderResponse, next: HandlerNext) => {
         const options: ProviderOptions = {
           action,
@@ -446,7 +473,7 @@ class AbstractBREADProvider {
       // Register router function for each specified method (GET, POST, etc.).
       // The router methods like router.get() are lower case.
       for (const method of resolvedRoutes[action].methods)
-        (router as any)[method.toLowerCase()](
+        router[method === 'GET' ? 'get' : 'post'](
           resolvedRoutes[action].path,
           bakeRoute(action, method, idArray)
         );

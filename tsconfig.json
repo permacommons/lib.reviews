@@ -12,7 +12,10 @@
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": false,
-    "strict": false,
+    "strict": true,
+    // rev-dal constrains method maps to `(...args: unknown[]) => unknown`, which
+    // rejects methods with specific parameter types under this check.
+    "strictFunctionTypes": false,
     "noEmit": true
   },
   "exclude": [

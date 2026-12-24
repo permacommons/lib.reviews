@@ -16,6 +16,7 @@ import Review from '../models/review.ts';
 import Thing from '../models/thing.ts';
 import search from '../search.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
+import { coerceDate, getLatestDate } from '../util/date.ts';
 import getMessages from '../util/get-messages.ts';
 import urlUtils from '../util/url-utils.ts';
 import getResourceErrorHandler from './handlers/resource-error-handler.ts';
@@ -51,7 +52,7 @@ type ThingRouteResponse = HandlerResponse;
 interface ThingURLsFormParams {
   req: ThingRouteRequest<{ id: string }>;
   res: ThingRouteResponse;
-  titleKey: string;
+  titleKey?: string;
   thing: ThingInstance;
   formValues?: Partial<ThingURLsFormValues>;
   // Revision the form is based on
@@ -229,9 +230,7 @@ router.get(
     slugs
       .resolveAndLoadThing(req, res, id)
       .then(thing => {
-        let offsetDate = new Date(utcISODate);
-        if (!offsetDate || Number.isNaN(offsetDate.getTime())) offsetDate = null;
-        loadThingAndReviews(req, res, next, thing, offsetDate);
+        loadThingAndReviews(req, res, next, thing, coerceDate(utcISODate));
       })
       .catch(getResourceErrorHandler(req, res, next, 'thing', id));
   }
@@ -258,11 +257,7 @@ router.get(
             withTeams: true,
           });
 
-          let updatedDate;
-          result.feedItems.forEach(review => {
-            if (!updatedDate || (review.createdOn && review.createdOn > updatedDate))
-              updatedDate = review.createdOn;
-          });
+          const updatedDate = getLatestDate(result.feedItems.map(review => review.createdOn));
 
           const setLocale = (req as unknown as { setLocale?: (locale: string) => void }).setLocale;
           setLocale?.(language);
@@ -448,8 +443,9 @@ function processTextFieldUpdate(
   slugs
     .resolveAndLoadThing(req, res, id)
     .then(async thing => {
-      thing.populateUserInfo(req.user);
-      if (!thing.userCanEdit)
+      const { user } = req;
+      thing.populateUserInfo(user);
+      if (!user || !thing.userCanEdit)
         return render.permissionError(req, res, {
           titleKey,
         });
@@ -479,7 +475,7 @@ function processTextFieldUpdate(
         [field]: typeof submittedValue === 'string' ? submittedValue : '',
       };
 
-      if (req.flashHas?.('pageErrors'))
+      if (!parseResult.success || req.flashHas?.('pageErrors'))
         return sendForm(
           req,
           res,
@@ -512,7 +508,7 @@ function processTextFieldUpdate(
       );
       if (conflict) return showConflict(thing);
 
-      thing.newRevision(req.user).then(revision => {
+      thing.newRevision(user).then(revision => {
         // Handle metadata fields (description, subtitle, authors) differently
         const metadataFields = ['description', 'subtitle', 'authors'];
         if (metadataFields.includes(field)) {
@@ -543,7 +539,7 @@ function processTextFieldUpdate(
           // Must update slug to match label change
           maybeUpdateSlug =
             typeof revision.updateSlug === 'function'
-              ? revision.updateSlug(req.user?.id, language)
+              ? revision.updateSlug(user.id, language)
               : Promise.resolve(revision);
         else maybeUpdateSlug = Promise.resolve(revision); // Nothing to do
 
@@ -718,6 +714,9 @@ function sendThingURLsForm(paramsObj: ThingURLsFormParams) {
 // Handle data from a POST request for the "manage URLs" route
 function processThingURLsUpdate(paramsObj: ThingURLsFormParams, next: HandlerNext) {
   const { req, res, titleKey, thing } = paramsObj;
+  const { user } = req;
+  if (!user) throw new Error('Updating the URLs of a review subject requires a signed-in user.');
+
   const revID = getSubmittedRevID(req.body);
   const { schema, primaryField, urlsField } = buildThingURLsSchema(req);
   const parseResult = schema.safeParse(req.body);
@@ -805,14 +804,12 @@ function processThingURLsUpdate(paramsObj: ThingURLsFormParams, next: HandlerNex
       if (conflict) return showConflict(thing);
 
       // No dupes or conflicts -- continue!
-      thing.newRevision(req.user).then(revision => {
+      thing.newRevision(user).then(revision => {
         // Reset sync settings for adapters
         revision.setURLs(thingURLs);
         // Fetch external data for any URLs that support it and update thing, search index
-        const userID = req.user?.id;
-        if (!userID) throw new Error('Missing signed-in user ID while updating thing URLs.');
         revision
-          .updateActiveSyncs(userID)
+          .updateActiveSyncs(user.id)
           .then(() => {
             req.flash('pageMessages', req.__('links updated'));
             sendThingURLsForm({ req, res, titleKey, thing: revision, revID: revision._revID });

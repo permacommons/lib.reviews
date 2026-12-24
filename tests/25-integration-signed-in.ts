@@ -70,7 +70,7 @@ test.serial('We can register an account via the form (captcha disabled)', async 
     password: 'toGNUornottoGNU',
   });
 
-  t.truthy(landingResponse);
+  if (!landingResponse) return t.fail('Registration should lead to a landing page');
   t.regex(
     landingResponse.text,
     /Thank you for registering a lib\.reviews account, A friend of many GNUs!/

@@ -170,10 +170,11 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
     event: Event
   ): void {
     event.preventDefault();
-    if (row.url && row.label) {
+    const { url } = row;
+    if (url && row.label) {
       const data: UpdateCallbackData = {
         label: row.label,
-        url: row.url,
+        url,
       };
       if (row.subtitle) data.subtitle = row.subtitle;
       if (row.description) data.description = row.description;
@@ -183,10 +184,10 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
 
       // Check if we have local record and if so, replace lookup results
       nativeLookupAdapter
-        .lookup(row.url)
+        .lookup(url)
         .then(result => {
           if (result && result.data) {
-            const updatedData: UpdateCallbackData = { ...result.data, url: row.url };
+            const updatedData: UpdateCallbackData = { ...result.data, url };
             (this as any).adapter.updateCallback(updatedData);
           }
         })

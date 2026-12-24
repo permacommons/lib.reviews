@@ -11,7 +11,6 @@ type UploadFile = {
   originalname: string;
   filename: string;
   mimetype?: string;
-  [key: string]: unknown;
 };
 
 type ActionResponse = HandlerResponse;
@@ -204,7 +203,8 @@ const actionHandler = {
       }),
       fileFilter: (_req, file, done) => {
         const { fileTypeError, isPermitted } = checkMIMEType(file);
-        done(fileTypeError, isPermitted);
+        if (fileTypeError) done(fileTypeError);
+        else done(null, isPermitted);
       },
     }).array('files') as UploadMiddleware;
 

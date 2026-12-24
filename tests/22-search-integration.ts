@@ -5,6 +5,7 @@ type ReviewModel = typeof import('../models/review.ts').default;
 
 import { randomUUID } from 'crypto';
 import { initializeDAL, isInitialized } from '../bootstrap/dal.ts';
+import type { ReviewInstance } from '../models/manifests/review.ts';
 import type { ThingInstance } from '../models/manifests/thing.ts';
 import searchModule from '../search.ts';
 import { ensureUserExists } from './helpers/dal-helpers-ava.ts';
@@ -133,18 +134,18 @@ test.serial('search indexing integration with PostgreSQL models', async t => {
   t.truthy(indexedReview, 'Should have indexed the review');
 
   // Verify thing indexing
-  t.is(indexedThing.data.id, thing.id, 'Indexed thing should have correct ID');
-  t.deepEqual(indexedThing.data.label!, thing.label, 'Indexed thing should have correct label');
+  t.is(indexedThing?.data.id, thing.id, 'Indexed thing should have correct ID');
+  t.deepEqual(indexedThing?.data.label!, thing.label, 'Indexed thing should have correct label');
   t.deepEqual(
-    indexedThing.data.metadata?.description,
+    indexedThing?.data.metadata?.description,
     thing.metadata.description,
     'Indexed thing should have correct description'
   );
 
   // Verify review indexing
-  t.is(indexedReview.data.id, review.id, 'Indexed review should have correct ID');
-  t.is(indexedReview.data.thingID, thing.id, 'Indexed review should have correct thing_id');
-  t.deepEqual(indexedReview.data.title, review.title, 'Indexed review should have correct title');
+  t.is(indexedReview?.data.id, review.id, 'Indexed review should have correct ID');
+  t.is(indexedReview?.data.thingID, thing.id, 'Indexed review should have correct thing_id');
+  t.deepEqual(indexedReview?.data.title, review.title, 'Indexed review should have correct title');
 });
 
 test.serial('bulk indexing simulation with filterWhere defaults', async t => {
@@ -156,8 +157,8 @@ test.serial('bulk indexing simulation with filterWhere defaults', async t => {
   await ensureUserExists(dalFixture, testUserId, 'Bulk Index User');
 
   // Create multiple things and reviews
-  const things = [];
-  const reviews = [];
+  const things: ThingInstance[] = [];
+  const reviews: ReviewInstance[] = [];
 
   for (let i = 0; i < 5; i++) {
     const thing = await Thing.createFirstRevision(testUser, { tags: ['create'] });
@@ -224,18 +225,18 @@ test.serial('bulk indexing simulation with filterWhere defaults', async t => {
 
   // Verify data integrity
   for (const indexedThing of indexedThings) {
-    t.truthy(indexedThing.data.id, 'Indexed thing should have ID');
-    t.truthy(indexedThing.data.label, 'Indexed thing should have label');
-    t.falsy(indexedThing.data._oldRevOf, 'Indexed thing should not be old revision');
-    t.falsy(indexedThing.data._revDeleted, 'Indexed thing should not be deleted');
+    t.truthy(indexedThing?.data.id, 'Indexed thing should have ID');
+    t.truthy(indexedThing?.data.label, 'Indexed thing should have label');
+    t.falsy(indexedThing?.data._oldRevOf, 'Indexed thing should not be old revision');
+    t.falsy(indexedThing?.data._revDeleted, 'Indexed thing should not be deleted');
   }
 
   for (const indexedReview of indexedReviews) {
-    t.truthy(indexedReview.data.id, 'Indexed review should have ID');
-    t.truthy(indexedReview.data.thingID, 'Indexed review should have thing_id');
-    t.truthy(indexedReview.data.title, 'Indexed review should have title');
-    t.falsy(indexedReview.data._oldRevOf, 'Indexed review should not be old revision');
-    t.falsy(indexedReview.data._revDeleted, 'Indexed review should not be deleted');
+    t.truthy(indexedReview?.data.id, 'Indexed review should have ID');
+    t.truthy(indexedReview?.data.thingID, 'Indexed review should have thing_id');
+    t.truthy(indexedReview?.data.title, 'Indexed review should have title');
+    t.falsy(indexedReview?.data._oldRevOf, 'Indexed review should not be old revision');
+    t.falsy(indexedReview?.data._revDeleted, 'Indexed review should not be deleted');
   }
 });
 
@@ -299,14 +300,14 @@ test.serial('search indexing skips old and deleted revisions in bulk operations'
   const [indexedThing] = indexedThings;
   t.truthy(indexedThing, 'Expected a thing to be indexed');
   t.true(
-    indexedThing && isMultilingualString(indexedThing.data.label),
+    indexedThing && isMultilingualString(indexedThing?.data.label),
     'Indexed thing should expose multilingual label'
   );
-  if (!indexedThing || !isMultilingualString(indexedThing.data.label)) {
+  if (!indexedThing || !isMultilingualString(indexedThing?.data.label)) {
     t.fail('Indexed thing lacks a multilingual label');
     return;
   }
-  t.is(indexedThing.data.label.en, 'Updated Version', 'Should index the updated version');
+  t.is(indexedThing?.data.label.en, 'Updated Version', 'Should index the updated version');
 });
 
 test.after.always(async () => {

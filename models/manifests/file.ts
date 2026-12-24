@@ -2,6 +2,7 @@ import dal from 'rev-dal';
 import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
+import { persistedID } from './schema-types.ts';
 import type { ThingInstance } from './thing.ts';
 import type { UserAccessContext, UserView } from './user.ts';
 
@@ -12,7 +13,7 @@ const fileManifest = {
   tableName: 'files',
   hasRevisions: true as const,
   schema: {
-    id: types.string().uuid(4),
+    id: persistedID(),
     name: types.string().max(512),
     description: mlString.getSafeTextSchema(),
     uploadedBy: types.string().uuid(4),
@@ -58,7 +59,7 @@ const fileManifest = {
 } as const satisfies ModelManifest;
 
 export interface FileFeedOptions {
-  offsetDate?: Date;
+  offsetDate?: Date | null;
   limit?: number;
 }
 
