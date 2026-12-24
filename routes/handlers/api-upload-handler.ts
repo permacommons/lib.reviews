@@ -1,7 +1,7 @@
 import escapeHTML from 'escape-html';
 
 import languages from '../../locales/languages.ts';
-import type { FileInstance } from '../../models/file.ts';
+import type { FileInstance, FileLicense } from '../../models/file.ts';
 import File from '../../models/file.ts';
 import type { HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
 import ReportedError from '../../util/reported-error.ts';
@@ -289,7 +289,8 @@ function addMetadataToFileRev(
         };
   };
   addMlStr(['description', 'creator', 'source'], fileRev);
-  fileRev.license = data[field('license')];
+  // Checked by validateMetadata() before the upload is processed
+  fileRev.license = data[field('license')] as FileLicense | undefined;
 }
 
 /**

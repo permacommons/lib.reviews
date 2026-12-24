@@ -494,7 +494,7 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
    *
    * @param file - File object to add
    */
-  addFile(file: FileInstance) {
+  addFile(this: ThingInstance, file: FileInstance) {
     if (!Array.isArray(this.files)) {
       this.files = [];
     }
@@ -568,7 +568,11 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
    * @param userID - Require that files were uploaded by this user when set
    * @returns The updated Thing instance
    */
-  async addFilesByIDsAndSave(fileIDs: string[], userID?: string): Promise<ThingInstance> {
+  async addFilesByIDsAndSave(
+    this: ThingInstance,
+    fileIDs: string[],
+    userID?: string
+  ): Promise<ThingInstance> {
     if (!Array.isArray(fileIDs) || fileIDs.length === 0) {
       return this;
     }

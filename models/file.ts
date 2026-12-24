@@ -4,6 +4,7 @@ import fileManifest, {
   type FileFeedResult,
   type FileInstance,
   type FileInstanceMethods,
+  type FileLicense,
   type FileModel,
   type FileStaticMethods,
   fileValidLicenses,
@@ -95,6 +96,7 @@ export type {
   FileFeedResult,
   FileInstance,
   FileInstanceMethods,
+  FileLicense,
   FileModel,
   FileStaticMethods,
 };

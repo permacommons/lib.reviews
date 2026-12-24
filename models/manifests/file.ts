@@ -2,24 +2,25 @@ import dal from 'rev-dal';
 import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
-import { persistedID } from './schema-types.ts';
 import type { ThingInstance } from './thing.ts';
 import type { UserAccessContext, UserView } from './user.ts';
 
 const { mlString, types } = dal;
 const validLicenseValues = ['cc-0', 'cc-by', 'cc-by-sa', 'fair-use'] as const;
 
+export type FileLicense = (typeof validLicenseValues)[number];
+
 const fileManifest = {
   tableName: 'files',
   hasRevisions: true as const,
   schema: {
-    id: persistedID(),
+    id: types.string().uuid(4),
     name: types.string().max(512),
     description: mlString.getSafeTextSchema(),
     uploadedBy: types.string().uuid(4),
     uploadedOn: types.date(),
     mimeType: types.string(),
-    license: types.string().enum(Array.from(validLicenseValues)),
+    license: types.string().enum(validLicenseValues),
     creator: mlString.getSafeTextSchema(),
     source: mlString.getSafeTextSchema(),
     completed: types.boolean().default(false),

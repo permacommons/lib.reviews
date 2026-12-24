@@ -4,7 +4,6 @@ import dal from 'rev-dal';
 import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
-import { persistedID } from './schema-types.ts';
 import type { UserInstance } from './user.ts';
 
 const { types } = dal;
@@ -13,10 +12,16 @@ const passwordResetTokenManifest = {
   tableName: 'password_reset_tokens',
   hasRevisions: false as const,
   schema: {
-    id: persistedID().default(() => randomUUID()),
+    id: types
+      .string()
+      .uuid(4)
+      .default(() => randomUUID()),
     userID: types.string().uuid(4).required(true),
     email: types.string().max(128).required(true).sensitive(),
-    createdAt: types.date().default(() => new Date()),
+    createdAt: types
+      .date()
+      .notNull()
+      .default(() => new Date()),
     expiresAt: types.date().required(true),
     usedAt: types.date(),
     ipAddress: types.string().max(64).sensitive(),

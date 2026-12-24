@@ -16,7 +16,7 @@ import multer from 'multer';
 import is from 'type-is';
 import { type ZodIssue, z } from 'zod';
 import languages from '../locales/languages.ts';
-import type { FileInstance } from '../models/file.ts';
+import type { FileInstance, FileLicense } from '../models/file.ts';
 import File from '../models/file.ts';
 import type { ThingInstance } from '../models/manifests/thing.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
@@ -707,7 +707,8 @@ async function processUploads(
       upload.creator = data.creator;
       upload.source = data.source;
     }
-    upload.license = data.license;
+    // Saving the upload rejects unknown licenses
+    upload.license = data.license as FileLicense;
     completeUploadPromises.push(completeUpload(upload, uploadsDir));
   });
 

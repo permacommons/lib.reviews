@@ -4,7 +4,6 @@ import { ValidationError } from 'rev-dal/lib/errors';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
 import languages from '../../locales/languages.ts';
-import { persistedID } from './schema-types.ts';
 
 const { mlString, types } = dal;
 const { isValid: isValidLanguage } = languages as { isValid: (code: string) => boolean };
@@ -13,7 +12,7 @@ const userMetaManifest = {
   tableName: 'user_metas',
   hasRevisions: true as const,
   schema: {
-    id: persistedID(),
+    id: types.string().uuid(4),
     bio: mlString.getRichTextSchema().default(() => ({ text: {}, html: {} })),
     originalLanguage: types
       .string()

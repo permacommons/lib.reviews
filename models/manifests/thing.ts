@@ -13,7 +13,7 @@ import ReportedError from '../../util/reported-error.ts';
 import urlUtils from '../../util/url-utils.ts';
 import type { FileInstance } from './file.ts';
 import type { ReviewInstance } from './review.ts';
-import { neverNull, persistedID } from './schema-types.ts';
+import { neverNull } from './schema-types.ts';
 import type { UserAccessContext } from './user.ts';
 
 const { mlString, types } = dal;
@@ -111,7 +111,7 @@ const thingManifest = {
   tableName: 'things',
   hasRevisions: true as const,
   schema: {
-    id: persistedID(),
+    id: types.string().uuid(4),
 
     // Array of URLs (first is primary)
     urls: types.array(neverNull(types.string().validator(validateURL))),

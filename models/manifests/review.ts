@@ -6,7 +6,6 @@ import type { InferData, ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { InstanceMethod, RevisionActor } from 'rev-dal/lib/model-types';
 import languages from '../../locales/languages.ts';
 import type { FileInstance } from './file.ts';
-import { persistedID } from './schema-types.ts';
 import type { TeamInstance } from './team.ts';
 import type { ThingInstance } from './thing.ts';
 import type { UserAccessContext, UserView } from './user.ts';
@@ -49,7 +48,7 @@ const reviewManifest = {
   tableName: 'reviews',
   hasRevisions: true as const,
   schema: {
-    id: persistedID(),
+    id: types.string().uuid(4),
 
     // CamelCase schema fields that map to snake_case database columns
     thingID: types.string().uuid(4).required(true),

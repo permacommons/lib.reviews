@@ -89,7 +89,7 @@ const teamInstanceMethods = defineInstanceMethods(teamManifest, {
    *
    * @param user - Viewer whose relationship determines permissions
    */
-  populateUserInfo(user: ModelInstance | UserAccessContext | null | undefined) {
+  populateUserInfo(this: TeamInstance, user: ModelInstance | UserAccessContext | null | undefined) {
     if (!user) return;
 
     if (

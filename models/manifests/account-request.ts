@@ -6,28 +6,35 @@ import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { InviteLinkInstance, InviteLinkModel } from './invite-link.ts';
 import { referenceInviteLink } from './invite-link.ts';
-import { persistedID } from './schema-types.ts';
 import type { UserModel, UserView } from './user.ts';
 import { referenceUser } from './user.ts';
 
 const { types } = dal;
 
-export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
+const accountRequestStatuses = ['pending', 'approved', 'rejected'] as const;
+
+export type AccountRequestStatus = (typeof accountRequestStatuses)[number];
 
 const accountRequestManifest = {
   tableName: 'account_requests',
   hasRevisions: false as const,
   schema: {
-    id: persistedID().default(() => randomUUID()),
+    id: types
+      .string()
+      .uuid(4)
+      .default(() => randomUUID()),
     plannedReviews: types.string().required(true),
     languages: types.string().required(true),
     aboutLinks: types.string().required(true),
     email: types.string().max(128).required(true).sensitive(),
-    language: types.string().max(10).default('en'),
-    termsAccepted: types.boolean().default(true),
-    createdAt: types.date().default(() => new Date()),
+    language: types.string().max(10).notNull().default('en'),
+    termsAccepted: types.boolean().notNull().default(true),
+    createdAt: types
+      .date()
+      .notNull()
+      .default(() => new Date()),
     ipAddress: types.string().max(64),
-    status: types.string().default('pending'),
+    status: types.string().enum(accountRequestStatuses).default('pending'),
     moderatedBy: types.string().uuid(4),
     moderatedAt: types.date(),
     rejectionReason: types.string(),

@@ -461,7 +461,7 @@ const reviewInstanceMethods = defineInstanceMethods(reviewManifest, {
    * @param user - User initiating the deletion
    * @returns Promise that resolves once all deletions succeed
    */
-  async deleteAllRevisionsWithThing(user: RevisionActor) {
+  async deleteAllRevisionsWithThing(this: ReviewInstance, user: RevisionActor) {
     const p1 = this.deleteAllRevisions(user, {
       tags: ['delete-with-thing'],
     });

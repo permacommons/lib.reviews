@@ -8,7 +8,7 @@ import type {
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { InferData, InferVirtual, ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { GetOptions, ModelConstructor, ModelInstance } from 'rev-dal/lib/model-types';
-import { neverNull, persistedID } from './schema-types.ts';
+import { neverNull } from './schema-types.ts';
 import type { TeamInstance } from './team.ts';
 import type { UserMetaInstance } from './user-meta.ts';
 
@@ -49,7 +49,7 @@ function containsOnlyLegalCharacters(name: string): true {
 }
 
 const userSchema = {
-  id: persistedID(),
+  id: types.string().uuid(4),
   displayName: types
     .string()
     .max(userOptions.maxChars)
@@ -71,7 +71,7 @@ const userSchema = {
   isSuperUser: types.boolean().default(false),
   suppressedNotices: types.array(neverNull(types.string())),
   prefersRichTextEditor: types.boolean().default(false),
-  themePreference: types.string().enum(['light', 'dark', 'system']),
+  themePreference: types.string().enum(['light', 'dark', 'system'] as const),
   urlName: types
     .virtual()
     .returns<string | undefined>()
