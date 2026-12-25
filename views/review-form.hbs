@@ -180,7 +180,7 @@
         {{#if formValues.uploads}}
         <option value="">{{{__ "no social media image"}}}</option>
         {{#each formValues.uploads}}
-        <option {{#if (lookup ../formValues.hasSocialImageID this.id)}}selected{{/if}} value="{{{this.id}}}">{{{this.name}}}: {{{summarize (mlSafeText this.description false) 80}}}</option>
+        <option {{#if (lookup ../formValues.hasSocialImageID this.id)}}selected{{/if}} value="{{{this.id}}}">{{this.name}}: {{{summarize (mlSafeText this.description false) 80}}}</option>
         {{/each}}
         {{else}}
         <option value="">{{{__ "no social media image"}}}</option>
