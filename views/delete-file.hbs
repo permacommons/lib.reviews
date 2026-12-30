@@ -10,6 +10,6 @@
   <button type="submit" id="delete" name="delete-action" value="delete" class="message-button-destructive" accesskey="d" title="{{{__ "accesskey" "d"}}}"><span class="fa fa-fw fa-trash spaced-icon"></span> {{{__ "delete"}}}</button>
   </form>
 </div>
-<a href="/static/uploads/{{{file.name}}}" target="_blank">{{{file.name}}}</a>
+<a href="{{getFileURL file.name}}" target="_blank">{{file.name}}</a>
 
 {{{renderFilePreview file false}}}

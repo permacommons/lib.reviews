@@ -1,4 +1,5 @@
 import { decodeHTML } from 'entities';
+import escapeHTML from 'escape-html';
 import { guessMediaType } from 'markdown-it-html5-media';
 import { setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
 import {
@@ -344,7 +345,7 @@ function uploadModalItem(mediaNodes: MediaNodeTypes, schema: Schema): MenuItem {
             if (localizedDescription.length > 80) summarizedDesc += '...';
             $('#social-media-image-select').append(
               `<option value="${firstUpload.fileID}">` +
-                `${firstUpload.uploadedFileName}: ${summarizedDesc}` +
+                `${escapeHTML(firstUpload.uploadedFileName)}: ${summarizedDesc}` +
                 '</option>'
             );
           }
