@@ -234,10 +234,18 @@ hbs.registerHelper(
   }
 );
 
-// Filenames cannot contain HTML metacharacters, so URL encoding is sufficient here
+/** HTML-escaped URL of an uploaded file. */
+const getFileURL = (filename: unknown, directory = '') =>
+  escapeHTML(`/static/uploads/${directory}${encodeURIComponent(String(filename))}`);
+
+hbs.registerHelper(
+  'getFileURL',
+  (filename: unknown) => new hbs.handlebars.SafeString(getFileURL(filename))
+);
+
 hbs.registerHelper(
   'getFileLink',
-  filename => `<a href="/static/uploads/${encodeURIComponent(filename)}">${filename}</a>`
+  (filename: unknown) => `<a href="${getFileURL(filename)}">${escapeHTML(String(filename))}</a>`
 );
 
 hbs.registerHelper('getLanguageName', (lang: string, options: HelperOptions) => {
@@ -385,14 +393,11 @@ hbs.registerHelper('ifCond', function (this: unknown, v1, operator, v2, options:
 hbs.registerHelper(
   'renderFilePreview',
   (file: { mimeType: string; name: string }, restricted: boolean) => {
-    const path = restricted ? 'restricted/' : '';
+    const url = getFileURL(file.name, restricted ? 'restricted/' : '');
     const wrap = (str: string) => `<div class="file-preview">${str}</div>`;
-    if (/^image\//.test(file.mimeType))
-      return wrap(`<img src="/static/uploads/${path}${file.name}">`);
-    else if (/^video\//.test(file.mimeType))
-      return wrap(`<video src="/static/uploads/${path}${file.name}" controls>`);
-    else if (/^audio\//.test(file.mimeType))
-      return wrap(`<audio src="/static/uploads/${path}${file.name}" controls>`);
+    if (/^image\//.test(file.mimeType)) return wrap(`<img src="${url}">`);
+    else if (/^video\//.test(file.mimeType)) return wrap(`<video src="${url}" controls>`);
+    else if (/^audio\//.test(file.mimeType)) return wrap(`<audio src="${url}" controls>`);
     else return '';
   }
 );

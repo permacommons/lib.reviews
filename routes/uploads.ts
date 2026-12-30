@@ -613,7 +613,7 @@ function processUploadForm(
               typeof issue.path[1] === 'string'
             ) {
               const uploadName = uploadNames[issue.path[1]] ?? issue.path[1];
-              return req.__(issue.message, uploadName);
+              return req.__(issue.message, escapeHTML(uploadName));
             }
             if (
               Array.isArray(issue.path) &&
@@ -776,8 +776,7 @@ function assignFilename(
   done: (error: Error | null, filename: string) => void
 ) {
   let p = path.parse(file.originalname);
-  let name = `${p.name}-${Date.now()}${p.ext}`;
-  name.replace(/<>&/g, '');
+  let name = `${p.name}-${Date.now()}${p.ext}`.replace(/[<>&"']/g, '');
   done(null, name);
 }
 
