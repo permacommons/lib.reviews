@@ -34,6 +34,8 @@ import render from './routes/helpers/render.ts';
 import clientAssets from './util/client-assets.ts';
 import { csrfSynchronisedProtection, invalidCsrfTokenError } from './util/csrf.ts';
 import debug from './util/debug.ts';
+import { createFederationMiddleware } from './util/federation/middleware.ts';
+import { setupFederation } from './util/federation/setup.ts';
 import flashStore from './util/flash-store.ts';
 import WebHookDispatcher from './util/webhooks.ts';
 import './util/handlebars-helpers.ts';
@@ -146,10 +148,18 @@ async function getApp(): Promise<express.Express> {
   const { default: teams } = await import('./routes/teams.ts');
   const { default: things } = await import('./routes/things.ts');
   const { default: files } = await import('./routes/files.ts');
+  const { default: federationRoutes } = await import('./routes/federation.ts');
   const { default: api } = await import('./routes/api.ts');
   const { default: pages } = await import('./routes/pages.ts');
   const { default: blogPosts } = await import('./routes/blog-posts.ts');
   const { stage1Router, stage2Router } = await import('./routes/uploads.ts');
+
+  const federation = config.maintenanceMode ? undefined : await setupFederation(dal);
+  if (federation) {
+    app.locals.federation = federation;
+    // Needs unparsed request bodies, and does not use sessions
+    app.use(createFederationMiddleware(federation, config.qualifiedURL));
+  }
 
   // Ensure DAL pool is initialized and typed for connect-pg-simple
   const pool = dal.pool;
@@ -299,6 +309,7 @@ async function getApp(): Promise<express.Express> {
   app.use('/', pages);
   app.use('/', reviews);
   app.use('/', actions);
+  app.use('/', federationRoutes);
   app.use('/', teams);
   app.use('/', files);
   app.use('/', blogPosts);

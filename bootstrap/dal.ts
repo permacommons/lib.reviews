@@ -15,6 +15,7 @@ import { setBootstrapResolver } from 'rev-dal/lib/model-handle';
 import type { DataAccessLayer, JsonObject, ModelConstructor } from 'rev-dal/lib/model-types';
 import '../models/account-request.ts';
 import '../models/blog-post.ts';
+import '../models/federation-actor.ts';
 import '../models/file.ts';
 import '../models/invite-link.ts';
 import '../models/password-reset-token.ts';

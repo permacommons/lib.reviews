@@ -1132,6 +1132,12 @@ form[name="leave-team"] button.button-compact-primary {
   margin-bottom: 0;
 }
 
+/* Pico stretches submit buttons to the full width of their form */
+form[name="federation-form"] button.button-compact {
+  width: auto;
+  margin-bottom: 0;
+}
+
 /* Destructive variant of compact button */
 .button-destructive,
 .button-destructive:visited,

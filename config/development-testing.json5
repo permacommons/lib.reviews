@@ -11,6 +11,11 @@
 
   requireInviteLinks: false,
 
+  federation: {
+    enabled: true,
+    inMemory: true
+  },
+
   // PostgreSQL configuration for DAL testing
   postgres: {
     host: "localhost",

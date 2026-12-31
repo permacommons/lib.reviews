@@ -151,6 +151,16 @@
  // review
  webHooks: {"newReview":[]},
 
+ // Lets users and teams opt in to being followed from Mastodon and other
+ // ActivityPub servers. Requires that this site can be reached under
+ // qualifiedURL via HTTPS. Do not change qualifiedURL once this is in use, as
+ // other servers would no longer recognize the accounts.
+ federation: {
+   enabled: false,
+   // Deliver without a persistent queue and without retries; only for tests
+   inMemory: false
+ },
+
 // If you want to run the IRC bot in tools/irc-bot.ts,
  // adjust the settings below in your config.
  irc: {

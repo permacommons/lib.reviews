@@ -685,5 +685,15 @@
 	"theme dark": "Label for the dark theme option in the theme switcher.",
 	"theme system": "Label for the system theme option (uses desktop preference) in the theme switcher.",
 	"theme system tooltip": "Tooltip text that appears when hovering over the system theme option, explaining that it uses the desktop appearance preference.",
-	"toc heading": "Heading for the table of contents sidebar on long text pages (FAQ, Terms of use, etc.).\n{{Identical|Contents}}"
+	"toc heading": "Heading for the table of contents sidebar on long text pages (FAQ, Terms of use, etc.).\n{{Identical|Contents}}",
+	"fediverse heading": "Heading of the section on user and team pages about following them from fediverse servers such as Mastodon",
+	"fediverse address": "Shown before a fediverse address such as @name@lib.reviews",
+	"fediverse enable": "Button that lets people on Mastodon and similar services follow a user or team",
+	"fediverse disable": "Button that ends the ability to follow a user or team from Mastodon and similar services",
+	"fediverse enable help user": "Explanation shown to users above the button {{msg-libreviews|fediverse enable}}",
+	"fediverse enable help team": "Explanation shown to team moderators above the button {{msg-libreviews|fediverse enable}}",
+	"fediverse disable help": "Explanation shown above the button {{msg-libreviews|fediverse disable}}",
+	"fediverse enabled": "Success message",
+	"fediverse disabled": "Success message",
+	"fediverse profile notice": "Notice shown in the profile of a user or team on other fediverse servers"
 }
