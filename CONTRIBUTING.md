@@ -1,6 +1,6 @@
 # Contributing to lib.reviews
 
-*Please also see the [code of conduct](https://github.com/permacommons/lib.reviews/blob/master/CODE_OF_CONDUCT.md).*
+*Please also see the [code of conduct](https://github.com/permacommons/lib.reviews/blob/main/CODE_OF_CONDUCT.md).*
 
 Thanks for taking a look! If you just want to write reviews, please see the [instructions for getting an account](https://lib.reviews/register). For technical/design contributions, read on.
 
