@@ -27,7 +27,7 @@ import '../models/thing-slug.ts';
 import '../models/user.ts';
 import '../models/user-meta.ts';
 import languages from '../locales/languages.ts';
-import debug from '../util/debug.ts';
+import debug, { dalLogger } from '../util/debug.ts';
 
 type ModelInitializer = (dal: DataAccessLayer) => Promise<void>;
 
@@ -45,7 +45,7 @@ const PostgresDALFactory = PostgresDALFactoryValue as (
 ) => DataAccessLayer;
 
 setLanguageProvider(languages);
-setDebugLogger(debug);
+setDebugLogger(dalLogger);
 
 // Models now register themselves via manifest side effects on import.
 

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import languages from '../../locales/languages.ts';
 import md from '../../util/md.ts';
 
-type TranslateFn = (phrase: string, ...params: Array<string | number | boolean>) => string;
+type TranslateFn = (phrase: string, ...params: string[]) => string;
 
 const sanitize = (value: string) => escapeHTML(value.trim());
 
