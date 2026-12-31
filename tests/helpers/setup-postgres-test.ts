@@ -26,8 +26,8 @@ const resolveMaybeAsync = async <T>(value: MaybeAsync<T> | undefined): Promise<T
   return await value;
 };
 
-export function setupPostgresTest(
-  test: TestFn,
+export function setupPostgresTest<Context>(
+  test: TestFn<Context>,
   options: SetupOptions = {}
 ): {
   dalFixture: DALFixtureAVA;

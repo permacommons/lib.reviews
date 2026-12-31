@@ -54,9 +54,7 @@ export type UploadMetadata = {
  */
 export default apiUploadHandler;
 
-type UploadRequest = HandlerRequest<Record<string, string>, unknown, UploadMetadata> & {
-  files: UploadFile[];
-};
+export type UploadRequest = HandlerRequest<Record<string, string>, unknown, UploadMetadata>;
 
 type UploadResponse = HandlerResponse;
 
@@ -97,13 +95,13 @@ function apiUploadHandler(req: UploadRequest, res: UploadResponse) {
     if (fileFilterError && !(fileFilterError instanceof Error))
       return abortUpload([new Error(String(fileFilterError))]);
 
-    if (!Array.isArray(req.files) || !req.files.length)
+    const { files, user } = req;
+    if (!Array.isArray(files) || !files.length)
       return abortUpload([new Error('No files received.')]);
 
-    const { user } = req;
     if (!user) return abortUpload([new Error('User must be signed in to upload files.')]);
 
-    const validationErrors = validateAllMetadata(req.files, req.body ?? {});
+    const validationErrors = validateAllMetadata(files, req.body ?? {});
     if (validationErrors.length) return abortUpload(validationErrors);
 
     const persistRevisions = async (fileRevs: FileInstance[]): Promise<FileInstance[]> => {
@@ -111,12 +109,12 @@ function apiUploadHandler(req: UploadRequest, res: UploadResponse) {
       return fileRevs;
     };
 
-    validateFiles(req.files)
-      .then(fileTypes => getFileRevs(req.files, fileTypes, user, ['upload', 'upload-via-api']))
-      .then(fileRevs => addMetadata(req.files, fileRevs, req.body ?? {}))
+    validateFiles(files)
+      .then(fileTypes => getFileRevs(files, fileTypes, user, ['upload', 'upload-via-api']))
+      .then(fileRevs => addMetadata(files, fileRevs, req.body ?? {}))
       .then(fileRevs => completeUploads(fileRevs, req.app.locals.paths.uploadsDir))
       .then(persistRevisions)
-      .then(fileRevs => reportUploadSuccess(req, res, fileRevs))
+      .then(fileRevs => reportUploadSuccess(files, res, fileRevs))
       .catch(error => abortUpload([error instanceof Error ? error : new Error(String(error))]));
   };
 }
@@ -297,15 +295,15 @@ function addMetadataToFileRev(
  * Send a success response to the API request that contains the newly assigned
  * filenames, so they can be used, e.g. in the editor.
  *
- * @param req
- *  Express request
+ * @param files
+ *  the uploaded files, in the order of `fileRevs`
  * @param res
  *  Express response
  * @param fileRevs
  *  the saved file metadata revisions
  */
-function reportUploadSuccess(req: UploadRequest, res: UploadResponse, fileRevs: FileInstance[]) {
-  const uploads = req.files.map((file, index) => ({
+function reportUploadSuccess(files: UploadFile[], res: UploadResponse, fileRevs: FileInstance[]) {
+  const uploads = files.map((file, index) => ({
     originalName: file.originalname,
     uploadedFileName: file.filename,
     fileID: fileRevs[index].id,

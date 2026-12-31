@@ -10,14 +10,14 @@ import config from 'config';
 import createDataAccessLayer, { setDebugLogger, setLanguageProvider } from 'rev-dal';
 import type { DataAccessLayer } from 'rev-dal/lib/model-types';
 import languages from './locales/languages.ts';
-import debug from './util/debug.ts';
+import debug, { dalLogger } from './util/debug.ts';
 
 type JsonObject = Record<string, unknown>;
 
 const PostgresDALFactory = createDataAccessLayer;
 
 setLanguageProvider(languages);
-setDebugLogger(debug);
+setDebugLogger(dalLogger);
 
 // Set only once the DAL is connected and migrations have run
 let postgresDAL: DataAccessLayer | null = null;

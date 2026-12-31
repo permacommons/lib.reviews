@@ -5,16 +5,16 @@ import render from '../helpers/render.ts';
 // to be logged in, and renders an appropriate error page with the given
 // titleKey. Note the titleKey is stored as a local for further response
 // processing.
-type RouteFunction<TArgs extends unknown[]> = (
-  req: HandlerRequest,
+type RouteFunction<TRequest, TArgs extends unknown[]> = (
+  req: TRequest,
   res: HandlerResponse,
   ...args: TArgs
 ) => unknown;
 
-export default function signinRequiredRoute<TArgs extends unknown[]>(
-  titleKey: string,
-  routeFn: RouteFunction<TArgs>
-): RouteFunction<TArgs> {
+export default function signinRequiredRoute<
+  TRequest extends HandlerRequest,
+  TArgs extends unknown[],
+>(titleKey: string, routeFn: RouteFunction<TRequest, TArgs>): RouteFunction<TRequest, TArgs> {
   return (req, res, ...args) => {
     if (!req.user)
       return render.signinRequired(req, res, {

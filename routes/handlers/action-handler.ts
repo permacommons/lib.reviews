@@ -5,13 +5,7 @@ import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/h
 import api from '../helpers/api.ts';
 import render from '../helpers/render.ts';
 import { assignFilename, checkMIMEType } from '../uploads.ts';
-import apiUploadHandler, { type UploadMetadata } from './api-upload-handler.ts';
-
-type UploadFile = {
-  originalname: string;
-  filename: string;
-  mimetype?: string;
-};
+import apiUploadHandler, { type UploadRequest } from './api-upload-handler.ts';
 
 type ActionResponse = HandlerResponse;
 
@@ -22,10 +16,6 @@ type PreferenceRequest = HandlerRequest<
 >;
 
 type NoticeRequest = HandlerRequest<Record<string, string>, unknown, { noticeType?: string }>;
-
-type UploadRequest = HandlerRequest<Record<string, string>, unknown, UploadMetadata> & {
-  files: UploadFile[];
-};
 
 type UploadMiddleware = (req: UploadRequest, res: ActionResponse, next: HandlerNext) => void;
 

@@ -712,7 +712,10 @@ class ReviewProvider extends AbstractBREADProvider {
     const handleSaveError = async (error: unknown) => {
       // Another save landed between the conflict check and this one
       if (error instanceof RevisionConflictError)
-        return Review.getWithData(review.id).then(showConflict, abort);
+        return Review.getWithData(review.id).then(
+          current => (current ? showConflict(current) : abort(error)),
+          abort
+        );
       await abort(error);
     };
 

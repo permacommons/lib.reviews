@@ -17,10 +17,16 @@ type ProviderRequest = HandlerRequest;
 type ProviderResponse = HandlerResponse;
 
 type PreFlightCheck = (this: AbstractBREADProvider) => boolean;
-type ActionHandler<T = unknown> = (this: AbstractBREADProvider, data?: T) => unknown;
+// `loadData` determines the type of `data`, which differs between actions. Method
+// syntax lets handlers in the shared action table declare the type they expect.
+type ActionHandler<T = unknown> = {
+  method(this: AbstractBREADProvider, data?: T): unknown;
+}['method'];
 type LoadDataHandler<T = unknown> = (this: AbstractBREADProvider) => Promise<T>;
 
-type PermissionCheck<T = unknown> = (this: AbstractBREADProvider, data: T) => boolean;
+type PermissionCheck<T = unknown> = {
+  method(this: AbstractBREADProvider, data: T): boolean;
+}['method'];
 
 type ActionMethod = 'GET' | 'POST';
 

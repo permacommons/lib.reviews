@@ -1,6 +1,7 @@
 import type { Debugger } from 'debug';
 import debugModule from 'debug';
 import type { Request } from 'express';
+import type { DalDebugLogger } from 'rev-dal';
 
 /** Keys that are stripped or redacted when logging request payloads. */
 const SENSITIVE_LOG_KEYS = new Set<string>([
@@ -154,5 +155,11 @@ const debug: DebugLoggerMap = {
   },
 };
 
+/** Channels for `setDebugLogger()` in rev-dal, which passes untyped arguments. */
+const dalLogger: DalDebugLogger = {
+  db: debug.db,
+  error: (message, detail) => debug.error(message as string, detail),
+};
+
 export default debug;
-export { sanitizeForLogging };
+export { dalLogger, sanitizeForLogging };

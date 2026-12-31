@@ -15,7 +15,7 @@ export default function getResourceErrorHandler(
   next: HandlerNext,
   messageKeyPrefix: string,
   bodyParam: string
-): (error: ResourceError) => void {
+): (error: unknown) => void {
   if (!messageKeyPrefix || !bodyParam)
     throw new Error(
       'We need a prefix for message keys, and a parameter containing e.g. the ID of the resource.'
@@ -23,8 +23,8 @@ export default function getResourceErrorHandler(
 
   const escapedBodyParam = escapeHTML(bodyParam);
 
-  return (error: ResourceError) => {
-    switch (error?.name) {
+  return (error: unknown) => {
+    switch ((error as ResourceError | null | undefined)?.name) {
       // In "not found" case, we also attempt to redirect any URL with trailing
       // whitespace (some number of '%20's at the end) to its canonical version.
       case 'DocumentNotFound':

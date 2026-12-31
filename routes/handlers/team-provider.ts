@@ -742,11 +742,8 @@ class TeamProvider extends AbstractBREADProvider {
         // Save team first to satisfy foreign key constraints
         newTeam
           .save()
-          .then((saved: TeamInstance) => {
-            const savedTeam = saved;
-            // Then update slug (after team exists in DB)
-            return savedTeam.updateSlug(currentUser.id, savedTeam.originalLanguage);
-          })
+          // Then update slug (after team exists in DB)
+          .then(() => newTeam.updateSlug(currentUser.id, newTeam.originalLanguage))
           .then(team => {
             // Save again if slug updated the canonicalSlugName, and save members/moderators
             return team.saveAll();

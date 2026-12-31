@@ -1,22 +1,16 @@
 import type { NextFunction, Response } from 'express';
 import type { Request } from 'express-serve-static-core';
-import type { Session, SessionData } from 'express-session';
 
 /** Storage map keyed by message type to an array of payloads. */
 type FlashBucket = Record<string, unknown[]>;
 
 type FlashSession = { flash?: FlashBucket };
 
-type FlashRequest = Request & {
-  session?: Session & Partial<SessionData>;
-  flash?: (key: string, value?: unknown) => unknown[];
-};
-
 /**
  * Express middleware that mimics `req.flash` from `connect-flash` while using
  * the session object already present in the application.
  */
-export default function flashStore(req: FlashRequest, _res: Response, next: NextFunction): void {
+export default function flashStore(req: Request, _res: Response, next: NextFunction): void {
   if (!req || typeof req !== 'object')
     throw new TypeError('Express request object is required for flash storage.');
 
@@ -51,7 +45,7 @@ export default function flashStore(req: FlashRequest, _res: Response, next: Next
     return store[key];
   };
 
-  req.flash = flashImpl as unknown as FlashRequest['flash'];
+  req.flash = flashImpl as unknown as Request['flash'];
 
   next();
 }

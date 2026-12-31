@@ -443,7 +443,7 @@ async function attachFileRevsToThing(
  * @param req Request object that may contain a files array
  * @returns Nothing; resolves once cleanup attempts are complete
  */
-async function cleanupFiles(req: UploadsRequest & { files?: UploadedFile[] }): Promise<void> {
+async function cleanupFiles(req: UploadsRequest): Promise<void> {
   if (!Array.isArray(req.files) || !req.files?.length) return;
 
   try {
