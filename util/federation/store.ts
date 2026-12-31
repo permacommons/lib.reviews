@@ -22,11 +22,13 @@ const POST_COLUMNS = `p.review_id AS "reviewID", p.actor_id AS "actorID", a.kind
  * SQL, as these tables are keyed by pairs of columns and queried in aggregate.
  */
 export default class FederationStore {
+  private readonly dal: DataAccessLayer;
   private readonly actors: string;
   private readonly followers: string;
   private readonly posts: string;
 
-  constructor(private readonly dal: DataAccessLayer) {
+  constructor(dal: DataAccessLayer) {
+    this.dal = dal;
     const prefix = dal.schemaNamespace ?? '';
     this.actors = `${prefix}federation_actors`;
     this.followers = `${prefix}federation_followers`;
