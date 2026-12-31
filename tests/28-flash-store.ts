@@ -1,5 +1,6 @@
 import test from 'ava';
 import flashStore from '../util/flash-store.ts';
+import { getErrorMessage } from './helpers/error-message.ts';
 
 type FlashRequest = Parameters<typeof flashStore>[0];
 type FlashResponse = Parameters<typeof flashStore>[1];
@@ -51,14 +52,13 @@ test('reading a missing flash bucket returns an empty array', t => {
 });
 
 test('the middleware reports when session support is missing', t => {
-  let reportedError;
+  let reportedError: unknown;
   flashStore({} as FlashRequest, createResponse(), (error => {
     reportedError = error;
   }) as FlashNext);
 
-  t.truthy(reportedError);
   t.is(
-    reportedError.message,
+    getErrorMessage(reportedError),
     'Flash storage requires session middleware to be registered before it.'
   );
 });

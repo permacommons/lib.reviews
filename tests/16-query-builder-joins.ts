@@ -1,9 +1,13 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
 import type { ReviewInstance } from '../models/manifests/review.ts';
+import type { ThingInstance } from '../models/manifests/thing.ts';
+import type { UserInstance } from '../models/manifests/user.ts';
 import { ensureUserExists } from './helpers/dal-helpers-ava.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { ReviewModel, TeamModel, ThingModel, UserModel } from './types/models.ts';
 
 /**
  * Test suite for QueryBuilder join functionality
@@ -28,7 +32,14 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   ],
 });
 
-let User, Thing, Review, Team;
+/** Get the SQL a query builder would run, using its internal method. */
+const buildSelectQuery = (query: object): { sql: string } =>
+  (query as { _buildSelectQuery(): { sql: string } })._buildSelectQuery();
+
+let User: UserModel;
+let Thing: ThingModel;
+let Review: ReviewModel;
+let Team: TeamModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -62,14 +73,14 @@ test.serial('QueryBuilder supports simple boolean joins', async t => {
 
   t.true(Array.isArray(users));
   t.is(users.length, 1);
-  t.is(users[0].id, testUser.id);
+  t.is(users[0]?.id, testUser.id);
   // Note: teams join would be populated if team associations existed
 });
 
 test.serial('QueryBuilder builds join SQL using model metadata', async t => {
   // Test one-to-one relation (meta) - should use inline LEFT JOIN
   const userQuery = User.getJoin({ meta: true });
-  const { sql: userSql } = userQuery._buildSelectQuery();
+  const { sql: userSql } = buildSelectQuery(userQuery);
 
   const usersTable = dalFixture.getTableName('users');
   const userMetasTable = dalFixture.getTableName('user_metas');
@@ -84,7 +95,7 @@ test.serial('QueryBuilder builds join SQL using model metadata', async t => {
   // Test many-to-many relation (teams) - should NOT produce inline LEFT JOIN
   // because cardinality-aware joins use batch loader for 'many' relations
   const teamsQuery = User.getJoin({ teams: true });
-  const { sql: teamsSql } = teamsQuery._buildSelectQuery();
+  const { sql: teamsSql } = buildSelectQuery(teamsQuery);
   const teamMembersTable = dalFixture.getTableName('team_members');
 
   t.false(
@@ -93,7 +104,7 @@ test.serial('QueryBuilder builds join SQL using model metadata', async t => {
   );
 
   const reviewQuery = Review.getJoin({ thing: true, creator: true });
-  const { sql: reviewSql } = reviewQuery._buildSelectQuery();
+  const { sql: reviewSql } = buildSelectQuery(reviewQuery);
   const reviewsTable = dalFixture.getTableName('reviews');
   const thingsTable = dalFixture.getTableName('things');
 
@@ -130,7 +141,7 @@ test.serial('QueryBuilder handles revision-aware joins', async t => {
 
   t.true(Array.isArray(things));
   t.is(things.length, 1);
-  t.is(things[0].id, thing.id);
+  t.is(things[0]?.id, thing.id);
   // Reviews would be populated if review associations existed
 });
 
@@ -159,7 +170,7 @@ test.serial('QueryBuilder supports complex joins with _apply', async t => {
   // Test complex join with _apply transformation
   const query = Review.filterWhere({ id: review.id }).getJoin({
     creator: {
-      _apply: seq => seq.without('password'),
+      _apply: (seq: { without(field: string): unknown }) => seq.without('password'),
     },
   });
 
@@ -167,11 +178,12 @@ test.serial('QueryBuilder supports complex joins with _apply', async t => {
 
   t.true(Array.isArray(reviews));
   t.is(reviews.length, 1);
-  t.is(reviews[0].id, review.id);
-  t.truthy(reviews[0].creator);
-  t.true(reviews[0].creator instanceof User);
-  t.is(reviews[0].creator.id, testUser.id);
-  t.is(reviews[0].creator.password, undefined);
+  t.is(reviews[0]?.id, review.id);
+  t.truthy(reviews[0]?.creator);
+  t.true(reviews[0]?.creator instanceof User);
+  const creator = reviews[0]?.creator as UserInstance;
+  t.is(creator.id, testUser.id);
+  t.is(creator.password, undefined);
 });
 
 test.serial('QueryBuilder materializes hasMany relations using model metadata', async t => {
@@ -201,21 +213,18 @@ test.serial('QueryBuilder materializes hasMany relations using model metadata', 
     .run();
 
   t.is(things.length, 1);
-  const loadedThing = things[0];
-  t.true(Array.isArray(loadedThing.reviews));
-  t.is(loadedThing.reviews.length, 1);
-  t.true(loadedThing.reviews[0] instanceof Review);
-  t.is(loadedThing.reviews[0].thingID, thingDraft.id);
+  const loadedThing = things[0] as ThingInstance | undefined;
+  t.true(Array.isArray(loadedThing?.reviews));
+  t.is(loadedThing?.reviews?.length, 1);
+  t.true(loadedThing?.reviews?.[0] instanceof Review);
+  t.is(loadedThing?.reviews?.[0]?.thingID, thingDraft.id);
 });
 
 test.serial('QueryBuilder materializes through-table joins generically', async t => {
   const userId = randomUUID();
   await ensureUserExists(dalFixture, userId, 'Through Join User');
 
-  const teamDraft = await Team.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['create'] }
-  );
+  const teamDraft = await Team.createFirstRevision({ id: userId }, { tags: ['create'] });
   teamDraft.name = { en: 'Join Test Team' };
   teamDraft.motto = { en: 'Together' };
   teamDraft.description = {
@@ -238,11 +247,11 @@ test.serial('QueryBuilder materializes through-table joins generically', async t
   const users = await User.filterWhere({ id: userId }).getJoin({ teams: true }).run();
 
   t.is(users.length, 1);
-  const loadedUser = users[0];
-  t.true(Array.isArray(loadedUser.teams));
-  t.is(loadedUser.teams.length, 1);
-  t.true(loadedUser.teams[0] instanceof Team);
-  t.is(loadedUser.teams[0].id, teamDraft.id);
+  const loadedUser = users[0] as UserInstance | undefined;
+  t.true(Array.isArray(loadedUser?.teams));
+  t.is(loadedUser?.teams?.length, 1);
+  t.true(loadedUser?.teams?.[0] instanceof Team);
+  t.is(loadedUser?.teams?.[0]?.id, teamDraft.id);
 });
 
 test.serial('QueryBuilder supports multiple joins', async t => {
@@ -276,7 +285,7 @@ test.serial('QueryBuilder supports multiple joins', async t => {
 
   t.true(Array.isArray(reviews));
   t.is(reviews.length, 1);
-  t.is(reviews[0].id, review.id);
+  t.is(reviews[0]?.id, review.id);
 });
 
 test.serial('QueryBuilder supports between date ranges', async t => {
@@ -419,7 +428,7 @@ test.serial('QueryBuilder supports ordering and limiting', async t => {
 
   // Check ordering
   for (let i = 1; i < orderedReviews.length; i++) {
-    t.true(orderedReviews[i - 1].createdOn >= orderedReviews[i].createdOn);
+    t.true(required(orderedReviews[i - 1]).createdOn >= required(orderedReviews[i]).createdOn);
   }
 });
 
@@ -501,7 +510,7 @@ test.serial('QueryBuilder supports first() operation', async t => {
   const user = await User.filterWhere({ id: testUser.id }).first();
 
   t.truthy(user);
-  t.is(user.id, testUser.id);
+  t.is(user?.id, testUser.id);
 });
 
 test('QueryBuilder handles empty results gracefully', async t => {
@@ -606,18 +615,20 @@ test.serial('Model.loadManyRelated batch-loads through junction tables', async t
   // Verify review1 has 2 teams
   const review1Teams = reviewTeamMap.get(review1.id);
   t.truthy(review1Teams);
-  t.is(review1Teams.length, 2);
-  t.true(review1Teams[0] instanceof Team);
-  t.true(review1Teams[1] instanceof Team);
-  const review1TeamIds = review1Teams.map(team => team.id).sort();
+  t.is(review1Teams?.length, 2);
+  t.true(review1Teams?.[0] instanceof Team);
+  t.true(review1Teams?.[1] instanceof Team);
+  const review1TeamIds = required(review1Teams)
+    .map(team => team.id)
+    .sort();
   t.deepEqual(review1TeamIds, [team1Draft.id, team2Draft.id].sort());
 
   // Verify review2 has 1 team
   const review2Teams = reviewTeamMap.get(review2.id);
   t.truthy(review2Teams);
-  t.is(review2Teams.length, 1);
-  t.true(review2Teams[0] instanceof Team);
-  t.is(review2Teams[0].id, team2Draft.id);
+  t.is(review2Teams?.length, 1);
+  t.true(review2Teams?.[0] instanceof Team);
+  t.is(review2Teams?.[0]?.id, team2Draft.id);
 });
 
 test.serial('Model.loadManyRelated returns empty map for no results', async t => {
@@ -637,6 +648,7 @@ test.serial('Model.loadManyRelated handles empty input array', async t => {
 
 test.serial('Model.loadManyRelated throws helpful error for unknown relation', async t => {
   const error = await t.throwsAsync(
+    // @ts-expect-error intentionally naming a relation that does not exist
     async () => await Review.loadManyRelated('nonExistentRelation', ['some-id']),
     { instanceOf: Error }
   );
@@ -653,10 +665,7 @@ test.serial('Model.loadManyRelated respects revision system guards', async t => 
   await ensureUserExists(dalFixture, userId, 'Revision Guard User');
 
   // Create a team
-  const teamDraft = await Team.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['revision-test'] }
-  );
+  const teamDraft = await Team.createFirstRevision({ id: userId }, { tags: ['revision-test'] });
   teamDraft.name = { en: 'Revision Test Team' };
   teamDraft.motto = { en: 'Test' };
   teamDraft.description = { text: { en: 'Test' }, html: { en: '<p>Test</p>' } };
@@ -668,20 +677,14 @@ test.serial('Model.loadManyRelated respects revision system guards', async t => 
   await teamDraft.save();
 
   // Create a thing and review
-  const thing = await Thing.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['revision-test'] }
-  );
+  const thing = await Thing.createFirstRevision({ id: userId }, { tags: ['revision-test'] });
   thing.urls = [`https://example.com/${randomUUID()}`];
   thing.label = { en: 'Revision Test Thing' };
   thing.createdOn = new Date();
   thing.createdBy = userId;
   await thing.save();
 
-  const review = await Review.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['revision-test'] }
-  );
+  const review = await Review.createFirstRevision({ id: userId }, { tags: ['revision-test'] });
   review.thingID = thing.id;
   review.title = { en: 'Revision Test Review' };
   review.text = { en: 'Test' };
@@ -717,10 +720,7 @@ test.serial('Model.addManyRelated creates junction table associations', async t 
   const userId = randomUUID();
   await ensureUserExists(dalFixture, userId);
 
-  const thing = await Thing.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['addmanyrelated-test'] }
-  );
+  const thing = await Thing.createFirstRevision({ id: userId }, { tags: ['addmanyrelated-test'] });
   thing.urls = [`https://example.com/${randomUUID()}`];
   thing.label = { en: 'Test Thing' };
   thing.createdOn = new Date();
@@ -728,7 +728,7 @@ test.serial('Model.addManyRelated creates junction table associations', async t 
   await thing.save();
 
   const review = await Review.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
+    { id: userId },
     { tags: ['addmanyrelated-test'] }
   );
   review.thingID = thing.id;
@@ -740,20 +740,14 @@ test.serial('Model.addManyRelated creates junction table associations', async t 
   await review.save();
 
   // Create two teams
-  const team1 = await Team.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['addmanyrelated-test'] }
-  );
+  const team1 = await Team.createFirstRevision({ id: userId }, { tags: ['addmanyrelated-test'] });
   team1.name = { en: 'Team One' };
   team1.teamType = 'trusted users';
   team1.createdOn = new Date();
   team1.createdBy = userId;
   await team1.save();
 
-  const team2 = await Team.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['addmanyrelated-test'] }
-  );
+  const team2 = await Team.createFirstRevision({ id: userId }, { tags: ['addmanyrelated-test'] });
   team2.name = { en: 'Team Two' };
   team2.teamType = 'moderators';
   team2.createdOn = new Date();
@@ -779,20 +773,14 @@ test.serial('Model.addManyRelated handles duplicates with ON CONFLICT DO NOTHING
   const userId = randomUUID();
   await ensureUserExists(dalFixture, userId);
 
-  const thing = await Thing.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['duplicate-test'] }
-  );
+  const thing = await Thing.createFirstRevision({ id: userId }, { tags: ['duplicate-test'] });
   thing.urls = [`https://example.com/${randomUUID()}`];
   thing.label = { en: 'Duplicate Test Thing' };
   thing.createdOn = new Date();
   thing.createdBy = userId;
   await thing.save();
 
-  const review = await Review.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['duplicate-test'] }
-  );
+  const review = await Review.createFirstRevision({ id: userId }, { tags: ['duplicate-test'] });
   review.thingID = thing.id;
   review.title = { en: 'Duplicate Test Review' };
   review.text = { en: 'Test content' };
@@ -802,10 +790,7 @@ test.serial('Model.addManyRelated handles duplicates with ON CONFLICT DO NOTHING
   await review.save();
 
   // Create a team
-  const team = await Team.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['duplicate-test'] }
-  );
+  const team = await Team.createFirstRevision({ id: userId }, { tags: ['duplicate-test'] });
   team.name = { en: 'Duplicate Test Team' };
   team.teamType = 'trusted users';
   team.createdOn = new Date();
@@ -830,20 +815,14 @@ test.serial('Model.addManyRelated handles empty target array gracefully', async 
   const userId = randomUUID();
   await ensureUserExists(dalFixture, userId);
 
-  const thing = await Thing.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['empty-array-test'] }
-  );
+  const thing = await Thing.createFirstRevision({ id: userId }, { tags: ['empty-array-test'] });
   thing.urls = [`https://example.com/${randomUUID()}`];
   thing.label = { en: 'Empty Array Test Thing' };
   thing.createdOn = new Date();
   thing.createdBy = userId;
   await thing.save();
 
-  const review = await Review.createFirstRevision(
-    { id: userId, is_super_user: false, is_trusted: true },
-    { tags: ['empty-array-test'] }
-  );
+  const review = await Review.createFirstRevision({ id: userId }, { tags: ['empty-array-test'] });
   review.thingID = thing.id;
   review.title = { en: 'Empty Array Test Review' };
   review.text = { en: 'Test content' };
@@ -864,6 +843,7 @@ test.serial('Model.addManyRelated handles empty target array gracefully', async 
 
 test.serial('Model.addManyRelated throws helpful error for invalid relation', async t => {
   const error = await t.throwsAsync(
+    // @ts-expect-error intentionally naming a relation that does not exist
     async () => await Review.addManyRelated('nonExistentRelation', 'some-id', ['target-id']),
     { instanceOf: Error }
   );

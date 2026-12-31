@@ -2,6 +2,7 @@ import avaTest, { type TestFn } from 'ava';
 import supertest from 'supertest';
 import { extractCSRF } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import type { IntegrationTestContext } from './types/integration.ts';
 import { requireIntegrationContext } from './types/integration.ts';
 
@@ -71,7 +72,7 @@ test('Changing to German returns German strings', async t => {
     .expect('location', '/');
 
   await agent
-    .get(postResponse.headers.location)
+    .get(required(postResponse.headers.location, 'redirect'))
     .expect(200)
     .expect(/respektiert deine Freiheit/); // String in footer
 

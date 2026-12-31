@@ -1,5 +1,6 @@
 import test from 'ava';
 import config from 'config';
+import type { Express } from 'express';
 import { promises as fs } from 'fs';
 import isUUID from 'is-uuid';
 import path from 'path';
@@ -7,7 +8,9 @@ import supertest from 'supertest';
 import { fileURLToPath } from 'url';
 import { registerTestUser } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { FileModel, ReviewModel, ThingModel, UserModel } from './types/models.ts';
 
 const loadAppModule = () => import('../app.ts');
 const __filename = fileURLToPath(import.meta.url);
@@ -22,8 +25,11 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   cleanupTables: ['reviews', 'things', 'files', 'users'],
 });
 
-let User, Thing, Review, File;
-let app;
+let User: UserModel;
+let Thing: ThingModel;
+let Review: ReviewModel;
+let File: FileModel;
+let app: Express;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -285,7 +291,7 @@ test.serial('POST /api/actions/modify-preference rejects invalid preference name
   const body = response.body;
   t.is(body.message, 'Could not perform action.');
   t.true(Array.isArray(body.errors));
-  t.true(body.errors.some(e => e.includes('Unknown preference')));
+  t.true(body.errors.some((e: string) => e.includes('Unknown preference')));
   t.pass();
 });
 
@@ -331,7 +337,7 @@ test.serial('POST /api/actions/set-preference rejects invalid theme values', asy
   const body = response.body;
   t.is(body.message, 'Could not perform action.');
   t.true(Array.isArray(body.errors));
-  t.true(body.errors.some(e => e.includes('Invalid theme value')));
+  t.true(body.errors.some((e: string) => e.includes('Invalid theme value')));
   t.pass();
 });
 
@@ -365,7 +371,7 @@ test.serial('POST /api/actions/suppress-notice suppresses a valid notice type', 
   // Verify it was actually saved
   user = await User.findByURLName(urlName);
   t.true(Array.isArray(user.suppressedNotices));
-  t.true(user.suppressedNotices.includes('language-notice-review'));
+  t.true(user.suppressedNotices?.includes('language-notice-review'));
   t.pass();
 });
 
@@ -395,7 +401,7 @@ test.serial('POST /api/actions/suppress-notice handles duplicate suppression', a
 
   // Verify only one entry exists
   const user = await User.findByURLName(urlName);
-  const count = user.suppressedNotices.filter(n => n === 'language-notice-thing').length;
+  const count = required(user.suppressedNotices).filter(n => n === 'language-notice-thing').length;
   t.is(count, 1, 'Should not have duplicate entries');
   t.pass();
 });
@@ -418,7 +424,7 @@ test.serial('POST /api/actions/suppress-notice rejects invalid notice types', as
   const body = response.body;
   t.is(body.message, 'The request could not be processed.');
   t.true(Array.isArray(body.errors));
-  t.true(body.errors.some(e => e.includes('was not recognized')));
+  t.true(body.errors.some((e: string) => e.includes('was not recognized')));
   t.pass();
 });
 
@@ -471,7 +477,7 @@ test.serial('POST /api/actions/upload successfully uploads a valid file', async 
       });
 
     t.is(response.status, 200, `Upload failed: ${response.status} ${response.text}`);
-    t.true(/json/.test(response.headers['content-type']), 'Response should be JSON');
+    t.true(/json/.test(response.headers['content-type'] ?? ''), 'Response should be JSON');
 
     const body = Object.keys(response.body || {}).length
       ? response.body
@@ -607,7 +613,7 @@ test.serial('POST /api/actions/upload requires trusted user permission', async t
   const body = Object.keys(response.body || {}).length ? response.body : JSON.parse(response.text);
   t.is(body.message, 'Could not perform action.');
   t.true(Array.isArray(body.errors));
-  t.true(body.errors.some(e => e.includes('not permitted to upload')));
+  t.true(body.errors.some((e: string) => e.includes('not permitted to upload')));
   t.pass();
 });
 

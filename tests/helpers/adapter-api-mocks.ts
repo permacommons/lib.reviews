@@ -5,8 +5,10 @@ const OPENLIBRARY_HOST = 'https://openlibrary.org';
 const WIKIDATA_HOST = 'https://www.wikidata.org';
 const OVERPASS_HOST = 'https://overpass-api.de';
 
+type Payloads = Record<string, Record<string, unknown>>;
+
 // These payloads mirror the minimal fields each adapter expects from its remote API.
-const openLibraryWorksData = {
+const openLibraryWorksData: Payloads = {
   OL16239864W: {
     title: 'The Storytelling Animal',
     languages: [{ key: '/languages/eng' }],
@@ -15,7 +17,7 @@ const openLibraryWorksData = {
   OL0W: {}, // Returns empty payload to trigger "no data" branch
 };
 
-const openLibraryBooksData = {
+const openLibraryBooksData: Payloads = {
   OL25087046M: {
     title: 'The Storytelling Animal (Edition)',
     subtitle: 'Making Sense of Stories',
@@ -25,19 +27,19 @@ const openLibraryBooksData = {
   OL0M: {}, // Empty payload for no-data scenario
 };
 
-const openLibraryAuthorsData = {
+const openLibraryAuthorsData: Payloads = {
   '/authors/OL12345A': { name: 'Jonathan Gottschall' },
   '/authors/OL67890A': { name: 'Mock Author' },
 };
 
-const wikidataEntities = {
+const wikidataEntities: Payloads = {
   Q4921967: buildWikidataEntity('Q4921967', 'Wikidata Entity 4921967', 'An example entity'),
   Q33205191: buildWikidataEntity('Q33205191', 'Wikidata Entity 33205191', 'Another example entity'),
   Q0: buildEmptyWikidataEntity('Q0'),
 };
 
 // Overpass combines coordinates and tag data; we only need the tag payload.
-const overpassResponses = {
+const overpassResponses: Payloads = {
   'way(540846325)': buildOverpassElement('Sample Way', {
     en: 'Sample Way EN',
     de: 'Beispielstraße',
@@ -46,7 +48,7 @@ const overpassResponses = {
   'way(343)': { elements: [] },
 };
 
-function buildWikidataEntity(id, label, description) {
+function buildWikidataEntity(id: string, label: string, description: string) {
   return {
     success: 1,
     entities: {
@@ -63,7 +65,7 @@ function buildWikidataEntity(id, label, description) {
   };
 }
 
-function buildEmptyWikidataEntity(id) {
+function buildEmptyWikidataEntity(id: string) {
   return {
     success: 1,
     entities: {
@@ -75,10 +77,8 @@ function buildEmptyWikidataEntity(id) {
   };
 }
 
-function buildOverpassElement(name, localizedNames = {}) {
-  const tags = {
-    name,
-  };
+function buildOverpassElement(name: string, localizedNames: Record<string, string> = {}) {
+  const tags: Record<string, string> = { name };
   for (const [language, value] of Object.entries(localizedNames)) tags[`name:${language}`] = value;
   return {
     elements: [
@@ -93,7 +93,7 @@ function buildOverpassElement(name, localizedNames = {}) {
 function allowLocalhost() {
   nock.enableNetConnect(host => {
     if (!host) return false;
-    const normalized = host.split(':')[0];
+    const [normalized = ''] = host.split(':');
     return ['localhost', '127.0.0.1', '::1'].includes(normalized);
   });
 }
@@ -150,14 +150,14 @@ function setupWikidataMocks() {
     });
 }
 
-function parseOverpassRequestBody(requestBody) {
+function parseOverpassRequestBody(requestBody: unknown): string {
   if (!requestBody) return '';
   if (Buffer.isBuffer(requestBody)) return parseOverpassRequestBody(requestBody.toString());
   if (typeof requestBody === 'string') {
     const params = new URLSearchParams(requestBody);
     return params.get('data') || '';
   }
-  if (typeof requestBody === 'object' && requestBody.data) return requestBody.data;
+  if (typeof requestBody === 'object' && 'data' in requestBody) return String(requestBody.data);
   return '';
 }
 
@@ -167,9 +167,8 @@ function setupOverpassMocks() {
     .post('/api/interpreter')
     .reply((uri, requestBody) => {
       const dataQuery = parseOverpassRequestBody(requestBody);
-      const key = Object.keys(overpassResponses).find(candidate => dataQuery.includes(candidate));
-      if (key) return [200, overpassResponses[key]];
-      return [200, { elements: [] }];
+      const match = Object.entries(overpassResponses).find(([key]) => dataQuery.includes(key));
+      return [200, match ? match[1] : { elements: [] }];
     });
 }
 

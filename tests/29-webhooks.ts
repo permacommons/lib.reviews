@@ -3,7 +3,7 @@ import test from 'ava';
 import http from 'http';
 import WebHookDispatcher from '../util/webhooks.ts';
 
-function createServer(handler) {
+function createServer(handler: http.RequestListener) {
   const server = http.createServer(handler);
   return {
     server,
@@ -59,13 +59,13 @@ test('dispatch posts payload to configured endpoints', async t => {
 
   t.is(result.event, 'newReview');
   t.is(result.deliveries.length, 1);
-  t.true(result.deliveries[0].ok);
-  t.is(result.deliveries[0].status, 204);
+  t.true(result.deliveries[0]?.ok);
+  t.is(result.deliveries[0]?.status, 204);
   t.is(requests.length, 1);
-  t.is(requests[0].method, 'POST');
-  t.is(requests[0].url, '/reviews');
-  t.deepEqual(requests[0].body, payload);
-  t.is(requests[0].headers['content-type'], 'application/json');
+  t.is(requests[0]?.method, 'POST');
+  t.is(requests[0]?.url, '/reviews');
+  t.deepEqual(requests[0]?.body, payload);
+  t.is(requests[0]?.headers['content-type'], 'application/json');
 });
 
 test('failed dispatch reports status code', async t => {
@@ -84,8 +84,8 @@ test('failed dispatch reports status code', async t => {
   const result = await dispatcher.trigger('newReview', { foo: 'bar' });
 
   t.is(result.deliveries.length, 1);
-  t.false(result.deliveries[0].ok);
-  t.is(result.deliveries[0].status, 500);
+  t.false(result.deliveries[0]?.ok);
+  t.is(result.deliveries[0]?.status, 500);
 });
 
 test('network errors surface as delivery failures', async t => {
@@ -97,6 +97,6 @@ test('network errors surface as delivery failures', async t => {
   const result = await dispatcher.trigger('newReview', { foo: 'bar' });
 
   t.is(result.deliveries.length, 1);
-  t.false(result.deliveries[0].ok);
-  t.truthy(result.deliveries[0].error);
+  t.false(result.deliveries[0]?.ok);
+  t.truthy(result.deliveries[0]?.error);
 });

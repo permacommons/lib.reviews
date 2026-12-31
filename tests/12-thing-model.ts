@@ -1,14 +1,16 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { ThingInstance } from '../models/manifests/thing.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { ThingModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'thing_model',
   cleanupTables: ['things', 'users'],
 });
 
-let Thing;
+let Thing: ThingModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -42,7 +44,7 @@ test('Thing model: create first revision and lookup by URL', async t => {
 
   const results = await Thing.lookupByURL(url);
   t.is(results.length, 1, 'lookupByURL returns inserted Thing');
-  t.is(results[0].id, saved.id, 'Returned Thing matches saved record');
+  t.is(results[0]?.id, saved.id, 'Returned Thing matches saved record');
 });
 
 test('Thing model: populateUserInfo sets permission flags', async t => {
@@ -69,7 +71,7 @@ test('Thing model: populateUserInfo sets permission flags', async t => {
   thingRev.label = { en: 'Permission Thing' };
   thingRev.createdOn = new Date();
   thingRev.createdBy = creator.id;
-  const thing = await thingRev.save();
+  const thing = (await thingRev.save()) as ThingInstance;
 
   thing.populateUserInfo(creator);
   t.true(thing.userIsCreator, 'Creator recognized');

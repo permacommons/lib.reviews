@@ -10,6 +10,7 @@
  */
 import { expectTypeOf } from 'expect-type';
 import type { TeamInstance } from '../../models/manifests/team.ts';
+import type { UserAccessContext } from '../../models/manifests/user.ts';
 import type { UserMetaInstance } from '../../models/manifests/user-meta.ts';
 import User, { type UserInstance } from '../../models/user.ts';
 
@@ -56,7 +57,7 @@ expectTypeOf(user.moderatorOf).toEqualTypeOf<TeamInstance[] | undefined>();
 // Test instance methods - these come from the manifest's instanceMethods
 expectTypeOf(user.populateUserInfo).toBeFunction();
 expectTypeOf(user.populateUserInfo).parameters.toMatchTypeOf<
-  [Record<string, any> | null | undefined]
+  [UserAccessContext | null | undefined]
 >();
 expectTypeOf(user.populateUserInfo).returns.toEqualTypeOf<void>();
 

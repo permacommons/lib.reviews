@@ -130,7 +130,6 @@
       "linter": {
         "rules": {
           "suspicious": {
-            "noExplicitAny": "off",
             "noEmptyBlockStatements": "off"
           }
         }

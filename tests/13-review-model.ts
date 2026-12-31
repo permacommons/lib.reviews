@@ -1,14 +1,19 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { ReviewInstance } from '../models/manifests/review.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { ReviewModel, ThingModel, UserModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'review_model',
   cleanupTables: ['reviews', 'things', 'users'],
 });
 
-let User, Thing, Review;
+let User: UserModel;
+let Thing: ThingModel;
+let Review: ReviewModel;
 test.before(async () => {
   await bootstrapPromise;
 
@@ -88,38 +93,36 @@ test.serial('Review model: star rating validation works', async t => {
   const invalidRatings = [0, 6, -1, 3.5, 'five'];
 
   for (const rating of invalidRatings) {
-    const review = new Review({
-      thing_id: thing.id,
+    const review = await Review.createFirstRevision(author, { tags: ['create'] });
+    Object.assign(review, {
+      thingID: thing.id,
       title: { en: 'Invalid Rating Test' },
       text: { en: 'Testing invalid rating' },
-      star_rating: rating,
-      created_on: new Date(),
-      created_by: author.id,
-      original_language: 'en',
-      _rev_id: randomUUID(),
-      _rev_user: author.id,
-      _rev_date: new Date(),
-      _rev_tags: ['create'],
+      starRating: rating,
+      createdOn: new Date(),
+      createdBy: author.id,
+      originalLanguage: 'en',
     });
 
-    await t.throwsAsync(() => review.save(), undefined, `Rating ${rating} should be invalid`);
+    await t.throwsAsync(
+      () => review.save(),
+      { message: /star_?rating/i },
+      `Rating ${rating} should be invalid`
+    );
   }
 
   const validRatings = [1, 2, 3, 4, 5];
 
   for (const rating of validRatings) {
-    const review = new Review({
-      thing_id: thing.id,
+    const review = await Review.createFirstRevision(author, { tags: ['create'] });
+    Object.assign(review, {
+      thingID: thing.id,
       title: { en: `Valid Rating ${rating}` },
       text: { en: `Testing valid rating ${rating}` },
-      star_rating: rating,
-      created_on: new Date(),
-      created_by: author.id,
-      original_language: 'en',
-      _rev_id: randomUUID(),
-      _rev_user: author.id,
-      _rev_date: new Date(),
-      _rev_tags: ['create'],
+      starRating: rating,
+      createdOn: new Date(),
+      createdBy: author.id,
+      originalLanguage: 'en',
     });
 
     const saved = await review.save();
@@ -145,18 +148,15 @@ test.serial('Review model: populateUserInfo sets permission flags correctly', as
   thingRev.createdBy = thingCreator.id;
   const thing = await thingRev.save();
 
-  const review = new Review({
-    thing_id: thing.id,
+  const review = await Review.createFirstRevision(author, { tags: ['create'] });
+  Object.assign(review, {
+    thingID: thing.id,
     title: { en: 'Test Review' },
     text: { en: 'Test review content' },
-    star_rating: 4,
-    created_on: new Date(),
-    created_by: author.id,
-    original_language: 'en',
-    _rev_id: randomUUID(),
-    _rev_user: author.id,
-    _rev_date: new Date(),
-    _rev_tags: ['create'],
+    starRating: 4,
+    createdOn: new Date(),
+    createdBy: author.id,
+    originalLanguage: 'en',
   });
   await review.save();
 
@@ -203,15 +203,15 @@ test.serial(
     reviewRev.createdOn = new Date();
     reviewRev.createdBy = author.id;
     reviewRev.originalLanguage = 'en';
-    const review = await reviewRev.save();
+    const review = (await reviewRev.save()) as ReviewInstance;
 
-    const reviewRevId1 = review._data._rev_id;
+    const reviewRevId1 = review._revID;
     const thingID = review.thingID;
 
     const newRev = await review.newRevision(author, { tags: ['edit'] });
     newRev.title = { en: 'Updated Review to Delete' };
-    const savedRev = await newRev.save();
-    const reviewRevId2 = savedRev._data._rev_id;
+    const savedRev = (await newRev.save()) as ReviewInstance;
+    const reviewRevId2 = savedRev._revID;
 
     savedRev.thing = await Thing.get(savedRev.thingID);
     await savedRev.deleteAllRevisionsWithThing(author);
@@ -228,8 +228,8 @@ test.serial(
       .run();
     const deletedThing = await Thing.get(thingID);
 
-    t.true(deletedReview1[0]._data._rev_deleted, 'Original review revision marked as deleted');
-    t.true(deletedReview2[0]._data._rev_deleted, 'Updated review revision marked as deleted');
+    t.true(deletedReview1[0]?._data._rev_deleted, 'Original review revision marked as deleted');
+    t.true(deletedReview2[0]?._data._rev_deleted, 'Updated review revision marked as deleted');
     t.true(deletedThing._data._rev_deleted, 'Associated thing marked as deleted');
 
     await t.throwsAsync(
@@ -290,7 +290,7 @@ test.serial('Review model: getFeed returns reviews with pagination', async t => 
 
   t.is(secondPageItems.length, 3, 'Received expected number of additional feed items');
   t.true(
-    secondPageItems[0].createdOn.valueOf() < offsetDate.valueOf(),
+    required(secondPageItems[0]).createdOn.valueOf() < required(offsetDate).valueOf(),
     'Feed items received with pagination offset are older than earlier ones'
   );
 });
@@ -325,10 +325,10 @@ test.serial('Review model: getFeed joins thing data', async t => {
   t.true(feed.feedItems.length > 0, 'Feed includes created review');
 
   const [firstItem] = feed.feedItems;
-  t.truthy(firstItem.thing, 'Thing join included in feed item');
-  t.is(firstItem.thing.id, thing.id, 'Thing join matches review thing ID');
-  t.is(firstItem.thing.label.en, 'Feed Thing', 'Thing label preserved in join');
-  t.is(firstItem.thing.urls[0], reviewUrl, 'Thing URLs included in join');
+  t.truthy(firstItem?.thing, 'Thing join included in feed item');
+  t.is(firstItem?.thing?.id, thing.id, 'Thing join matches review thing ID');
+  t.is(firstItem?.thing?.label?.en, 'Feed Thing', 'Thing label preserved in join');
+  t.is(firstItem?.thing?.urls?.[0], reviewUrl, 'Thing URLs included in join');
 });
 
 test.after.always(async () => {
