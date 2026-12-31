@@ -329,7 +329,8 @@ function handleURLLookup(
  *  at the database level.
  */
 function showModalForEditingExistingReview(data: { label: string; thing?: Thing }): void {
-  if (!data.thing || !data.thing.reviews) return;
+  const existingReview = data.thing?.reviews?.[0];
+  if (!existingReview) return;
 
   const $modal = $(`<div class="hidden-regular" id="review-modal"></div>`)
     .append('<p>' + msg('previously reviewed') + '</p>')
@@ -348,7 +349,7 @@ function showModalForEditingExistingReview(data: { label: string; thing?: Thing 
   $('#edit-existing-review').click(() => {
     // Clear draft
     if (sisyphus) sisyphus.manuallyReleaseData();
-    window.location.assign(`/review/${data.thing!.reviews![0].id}/edit`);
+    window.location.assign(`/review/${existingReview.id}/edit`);
   });
   $('#pick-different-subject').click(event => {
     $.modal.close();
@@ -430,7 +431,7 @@ function updateURLAndReviewSubject(data: UpdateCallbackData): void {
 
   // If user has previously reviewed this, they need to choose to pick a
   // different subject or to edit their existing review
-  if (data.thing && data.thing.reviews) {
+  if (data.thing?.reviews?.length) {
     // Previous adapter may have loaded info
     clearResolvedInfo();
     showModalForEditingExistingReview(data);
