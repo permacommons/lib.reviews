@@ -245,6 +245,11 @@ test.serial('Users cannot be found unless they opt in', async t => {
   t.is(actor.type, 'Person');
   t.is(actor.preferredUsername, 'Jane_Doe');
   t.is(actor.name, 'Jane Doe');
+  t.is(actor.icon.url, `${siteURL}/static/img/avatar-user.png`);
+  await supertest(app)
+    .get(new URL(actor.icon.url).pathname)
+    .expect(200)
+    .expect('Content-Type', 'image/png');
   t.false(JSON.stringify(actor).includes('"d":'));
 
   const page = await supertest(app).get('/user/Jane_Doe').expect(200);
@@ -281,6 +286,13 @@ test.serial('Only the user or team moderators can opt in', async t => {
 
   t.is(await setFederation(agent, team.page, 'enable'), 302);
   t.is((await FederationActor.find(team.id))?.handle, 'team-book-club');
+  const profile = await supertest(app)
+    .get(`/ap/actors/${team.id}`)
+    .set('Accept', 'application/activity+json')
+    .expect(200);
+  const { icon } = JSON.parse(profile.text);
+  await supertest(app).get(new URL(icon.url).pathname).expect(200);
+  t.true(icon.url.endsWith('/avatar-team.png'));
 });
 
 test.serial('Handles are unique and kept, and signing keys are not loaded by default', async t => {
