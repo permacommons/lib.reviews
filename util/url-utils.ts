@@ -283,7 +283,7 @@ function _stripAmazonQueryStrings(inputURL: string): string {
 
 /** Drops URL fragments that do not influence canonical resource identity. */
 function _stripFragment(inputURL: string): string {
-  return inputURL.split('#')[0];
+  return inputURL.replace(/#.*$/s, '');
 }
 
 export default urlUtils;

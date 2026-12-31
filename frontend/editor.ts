@@ -120,7 +120,10 @@ $(ENABLE_RTE_SELECTOR).conditionalSwitcherClick(function enableRTE(this: HTMLEle
   // Do the heavy lifting of creating a new RTE instance
   const $rteContainer = renderRTE($textarea);
   const $contentEditable = $rteContainer.find('[contenteditable="true"]') as JQuery<HTMLElement>;
-  const editorID = getEditorIdFromElement($rteContainer[0]);
+  const rteContainer = $rteContainer[0];
+  if (!rteContainer) return;
+
+  const editorID = getEditorIdFromElement(rteContainer);
 
   if (selStart !== undefined && selEnd !== undefined) {
     const selectionRange: SavedSelectionRange = { start: selStart, end: selEnd };

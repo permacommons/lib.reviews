@@ -150,8 +150,8 @@ export default class WikidataBackendAdapter extends AbstractBackendAdapter {
   getNativeLanguageCode(language: string): string | null {
     // Wikidata's "mul" is the default label usable in any language; store as undetermined.
     if (language.toLowerCase() === 'mul') return 'und';
-    for (const k in nativeToWikidata) {
-      if (nativeToWikidata[k].toUpperCase() === language.toUpperCase()) return k;
+    for (const [k, wikidataCode] of Object.entries(nativeToWikidata)) {
+      if (wikidataCode.toUpperCase() === language.toUpperCase()) return k;
     }
     return languages.isValid(language) ? language : null;
   }

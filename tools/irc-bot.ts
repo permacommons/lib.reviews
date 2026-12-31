@@ -80,8 +80,5 @@ app.listen(ircConfig.appPort, '127.0.0.1', () => {
 function resolveLabel(label: MultilingualString | undefined): string | undefined {
   if (!label) return undefined;
 
-  const langs = Object.keys(label);
-  if (langs.length === 0) return undefined;
-
-  return label.en ?? label[langs[0]];
+  return label.en ?? Object.values(label)[0];
 }

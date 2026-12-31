@@ -31,7 +31,11 @@ export function openPrompt(spec: PromptSpec): void {
   spec.view.disable();
 
   const $rteContainer = $(spec.view.dom).parent().parent();
-  const $wrapper = $('<div>').addClass(prefix).prependTo($rteContainer);
+  const rteContainer = $rteContainer[0];
+  if (!rteContainer) throw new Error('Editor container not found.');
+
+  const wrapper = document.createElement('div');
+  const $wrapper = $(wrapper).addClass(prefix).prependTo($rteContainer);
 
   // Close prompt
   function close(): void {
@@ -45,7 +49,7 @@ export function openPrompt(spec: PromptSpec): void {
   function maybeClose(event: JQuery.Event): void {
     const withTarget = event as JQuery.Event & { target: EventTarget | null };
     const targetNode = withTarget.target as Node | null;
-    if (!targetNode || !$wrapper[0].contains(targetNode)) close();
+    if (!targetNode || !wrapper.contains(targetNode)) close();
   }
 
   setTimeout(() => $(window).on('mousedown', maybeClose), 50);
@@ -73,8 +77,8 @@ export function openPrompt(spec: PromptSpec): void {
   const $buttons = $('<div>').addClass(`${prefix}-buttons`).appendTo($form);
   $buttons.append($submitButton, ' ', $cancelButton);
 
-  const dialogBox = $wrapper[0].getBoundingClientRect();
-  const editorBox = $rteContainer[0].getBoundingClientRect();
+  const dialogBox = wrapper.getBoundingClientRect();
+  const editorBox = rteContainer.getBoundingClientRect();
   const centeredX = editorBox.width / 2 - dialogBox.width / 2;
   const centeredY = editorBox.height / 2 - dialogBox.height / 2;
 
@@ -119,7 +123,7 @@ function getValues(
   const result: Record<string, unknown> = Object.create(null);
 
   for (let name in fields) {
-    const dom = domFields[i++];
+    const dom = domFields[i++]!;
     const field = fields[name]!;
     const value = field.read(dom);
     const bad = field.validate(value);

@@ -189,7 +189,7 @@ class BlogPostProvider extends AbstractBREADProvider {
         const currentLocale = typeof this.req.locale === 'string' ? this.req.locale : 'en';
         const resolvedTeamName = this.resolveMlString(currentLocale, team.name);
         const vars = {
-          titleKey: this.actions[this.action].titleKey,
+          titleKey: this.currentAction.titleKey,
           titleParam: resolvedTeamName?.str ?? '',
           blogPosts,
           blogPostsUTCISODate: nextOffsetDate ? nextOffsetDate.toISOString() : undefined,
@@ -250,7 +250,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     this.renderTemplate(
       'blog-post-form',
       {
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
         pageErrors: !this.isPreview ? pageErrors : undefined,
         formValues,
         team,
@@ -464,7 +464,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     team.populateUserInfo(this.req.user);
     if (!team.userCanBlog) {
       this.renderPermissionError({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
       });
       return false;
     }
@@ -475,7 +475,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     post.populateUserInfo(this.req.user);
     if (!post.userCanEdit) {
       this.renderPermissionError({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
       });
       return false;
     }
@@ -486,7 +486,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     post.populateUserInfo(this.req.user);
     if (!post.userCanDelete) {
       this.renderPermissionError({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
       });
       return false;
     }

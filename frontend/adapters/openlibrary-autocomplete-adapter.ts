@@ -170,7 +170,8 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter<Autocom
    */
   protected override _renderRowHandler(this: OpenLibraryWidget, row: AutocompleteRow): HTMLElement {
     // Row-level CSS gets added by library
-    const $el = $('<div>');
+    const el = document.createElement('div');
+    const $el = $(el);
     $('<span>')
       .addClass(this.getCSS('PRIMARY_SPAN'))
       .append(
@@ -211,7 +212,7 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter<Autocom
     if (description) {
       $('<span>').addClass(this.getCSS('SECONDARY_SPAN')).html(description).appendTo($el);
     }
-    return $el[0];
+    return el;
   }
 
   /**

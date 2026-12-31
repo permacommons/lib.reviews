@@ -399,17 +399,19 @@ async function getFileRevs(
   user: Express.User,
   tags: string[] = []
 ): Promise<FileInstance[]> {
-  const fileRevs = await Promise.all(files.map(() => File.createFirstRevision(user, { tags })));
-  files.forEach((file, index) => {
-    fileRevs[index].name = file.filename;
-    // We don't use the reported MIME type from the upload
-    // because it may be wrong in some edge cases like Ogg
-    // audio vs. Ogg video
-    fileRevs[index].mimeType = fileTypes[index];
-    fileRevs[index].uploadedBy = user.id;
-    fileRevs[index].uploadedOn = new Date();
-  });
-  return fileRevs;
+  return Promise.all(
+    files.map(async (file, index) => {
+      const fileRev = await File.createFirstRevision(user, { tags });
+      fileRev.name = file.filename;
+      // We don't use the reported MIME type from the upload
+      // because it may be wrong in some edge cases like Ogg
+      // audio vs. Ogg video
+      fileRev.mimeType = fileTypes[index];
+      fileRev.uploadedBy = user.id;
+      fileRev.uploadedOn = new Date();
+      return fileRev;
+    })
+  );
 }
 
 async function attachFileRevsToThing(

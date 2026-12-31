@@ -228,7 +228,7 @@ class TeamProvider extends AbstractBREADProvider {
       teamURL: `/team/${team.urlID}`,
       founder,
       moderators,
-      titleKey: this.actions.members.titleKey,
+      titleKey: this.getAction('members').titleKey,
       titleParam,
       deferPageHeader: true, // embedded link
     });
@@ -356,7 +356,7 @@ class TeamProvider extends AbstractBREADProvider {
     this.renderTemplate(
       'team-form',
       {
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
         pageErrors: this.isPreview ? undefined : pageErrors,
         formValues,
         isPreview: this.isPreview,
@@ -768,7 +768,7 @@ class TeamProvider extends AbstractBREADProvider {
     let pageErrors = this.req.flash('pageErrors');
     this.renderTemplate('team', {
       team,
-      titleKey: this.actions[this.action].titleKey,
+      titleKey: this.currentAction.titleKey,
       deferPageHeader: true,
       pageErrors,
       deleteForm: true,

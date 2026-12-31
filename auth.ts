@@ -37,13 +37,13 @@ const verify: passportLocal.VerifyFunction = async (username, password, done: Ve
       .limit(1)
       .run();
 
-    if (!users.length) {
+    const [user] = users;
+
+    if (!user) {
       return done(null, false, {
         message: 'bad username',
       });
     }
-
-    const user = users[0];
 
     if (!user.password) {
       return done(null, false, {

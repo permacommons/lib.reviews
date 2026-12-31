@@ -274,10 +274,16 @@ function markItem(markType: MarkType, options: MenuItemInit): MenuItem {
   return cmdItem(toggleMark(markType), passedOptions);
 }
 
+function createIcon(iconClass: string): HTMLElement {
+  const icon = document.createElement('span');
+  icon.className = `fa ${iconClass} baselined-icon`;
+  return icon;
+}
+
 function fullScreenItem(): ExtendedMenuItem {
   return new MenuItem({
     title: msg('full screen mode', { accessKey: 'u' }),
-    icon: { dom: $('<span class="fa fa-arrows-alt baselined-icon"></span>')[0] },
+    icon: { dom: createIcon('fa-arrows-alt') },
     active(this: { enabled?: boolean }) {
       return this.enabled ?? false;
     },
@@ -313,7 +319,7 @@ function fullScreenItem(): ExtendedMenuItem {
 function uploadModalItem(mediaNodes: MediaNodeTypes, schema: Schema): MenuItem {
   return new MenuItem({
     title: msg('upload and insert media'),
-    icon: { dom: $('<span class="fa fa-cloud-upload baselined-icon"><span>')[0] },
+    icon: { dom: createIcon('fa-cloud-upload') },
     active() {
       return false;
     },
@@ -548,16 +554,20 @@ function buildMenuItems(schema: Schema): { menu: MenuElement[][]; items: EditorM
   )
     throw new Error('Schema is missing required nodes for the editor menu');
 
+  const { strong, em, code } = schema.marks;
+  if (!strong || !em || !code)
+    throw new Error('Schema is missing required marks for the editor menu');
+
   const items: EditorMenuItems = {
-    toggleStrong: markItem(schema.marks.strong, {
+    toggleStrong: markItem(strong, {
       title: msg('toggle bold', { accessKey: 'b' }),
       icon: icons.strong,
     }),
-    toggleEm: markItem(schema.marks.em, {
+    toggleEm: markItem(em, {
       title: msg('toggle italic', { accessKey: 'i' }),
       icon: icons.em,
     }),
-    toggleCode: markItem(schema.marks.code, {
+    toggleCode: markItem(code, {
       title: msg('toggle code', { accessKey: '`' }),
       icon: icons.code,
     }),

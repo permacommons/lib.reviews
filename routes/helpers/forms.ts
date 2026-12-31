@@ -22,6 +22,7 @@ const forms = {
 
     if (id) {
       const captcha = config.questionCaptcha.captchas[id];
+      if (!captcha) throw new Error(`No question captcha configured with ID ${id}.`);
       return {
         id,
         question: req.__(captcha.questionKey),

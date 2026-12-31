@@ -44,18 +44,19 @@ md.use(container, 'warning', {
     _options: unknown,
     env: { language?: string }
   ) {
-    if (tokens[idx].nesting === 1) {
+    const token = tokens[idx];
+    if (token?.nesting === 1) {
       // Opening tag
       let match: RegExpMatchArray | null;
       let notice: string;
-      const trimmed = tokens[idx].info.trim();
+      const trimmed = token.info.trim();
       if ((match = trimmed.match(/^(spoiler|nsfw)$/))) {
         notice = i18n.__({
           phrase: `${match[1]} warning`,
           locale: env.language || 'en',
         });
       } else if ((match = trimmed.match(/^warning\s+(\S{1}.*)$/))) {
-        notice = md.utils.escapeHtml(match[1]);
+        notice = md.utils.escapeHtml(match[1] ?? '');
       } else {
         // Should not occur given validate function above
         notice = '';

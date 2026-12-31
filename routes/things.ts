@@ -774,11 +774,11 @@ function processThingURLsUpdate(paramsObj: ThingURLsFormParams, next: HandlerNex
   Promise.all(urlLookups)
     .then(async results => {
       let hasDuplicate = false;
-      results.forEach((matches, index) => {
-        if (matches.length) {
+      results.forEach(([match], index) => {
+        if (match) {
           req.flash(
             'pageErrors',
-            req.__('web address already in use', thingURLs[index], `/${matches[0].urlID}`)
+            req.__('web address already in use', thingURLs[index] ?? '', `/${match.urlID}`)
           );
           hasDuplicate = true;
         }

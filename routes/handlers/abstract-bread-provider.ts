@@ -39,6 +39,8 @@ interface BreadAction<T = unknown> {
   titleKey?: string;
 }
 
+type DefaultActionName = 'browse' | 'read' | 'edit' | 'add' | 'delete';
+
 interface BakeRouteDefinition {
   path: string;
   methods: ActionMethod[];
@@ -74,7 +76,7 @@ class AbstractBREADProvider {
   protected readonly req: ProviderRequest;
   protected readonly res: ProviderResponse;
   protected readonly next: HandlerNext;
-  protected readonly actions: Record<string, BreadAction>;
+  protected readonly actions: Record<string, BreadAction> & Record<DefaultActionName, BreadAction>;
   protected messageKeyPrefix: string;
   protected action: string;
   protected method: ActionMethod;
@@ -264,19 +266,17 @@ class AbstractBREADProvider {
   }
 
   execute(): void {
-    const actions = Object.keys(this.actions);
-    if (actions.indexOf(this.action) === -1)
-      throw new Error('Did not recognize form action: ' + this.action);
+    const actionDef = this.currentAction;
+    const handler = actionDef[this.method];
 
-    if (typeof this.actions[this.action][this.method] !== 'function')
-      throw new Error('No defined handler for this method.');
+    if (typeof handler !== 'function') throw new Error('No defined handler for this method.');
 
     // Perform pre-flight checks (e.g., permission checks). Pre-flight checks
     // are responsible for rendering failure/result messages, so no
     // additional rendering will take place if any checks fail.
     let mayProceed = true;
 
-    for (const check of this.actions[this.action].preFlightChecks) {
+    for (const check of actionDef.preFlightChecks) {
       const result = Reflect.apply(check, this, []);
       if (!result) {
         mayProceed = false;
@@ -286,10 +286,8 @@ class AbstractBREADProvider {
 
     if (!mayProceed) return;
 
-    const actionDef = this.actions[this.action];
-
     if (!actionDef.loadData)
-      Reflect.apply(actionDef[this.method] as ActionHandler, this, []); // Call appropriate handler
+      Reflect.apply(handler, this, []); // Call appropriate handler
     else {
       // Asynchronously load data and show 404 if not found
       Reflect.apply(actionDef.loadData, this, [])
@@ -300,7 +298,7 @@ class AbstractBREADProvider {
             !actionDef.resourcePermissionCheck ||
             Reflect.apply(actionDef.resourcePermissionCheck, this, [data])
           )
-            Reflect.apply(actionDef[this.method] as ActionHandler, this, [data]);
+            Reflect.apply(handler, this, [data]);
         })
         .catch(this.getResourceErrorHandler(this.messageKeyPrefix, this.id ? String(this.id) : ''));
     }
@@ -357,10 +355,22 @@ class AbstractBREADProvider {
     return this.id;
   }
 
+  /** Definition of the given action. */
+  protected getAction(name: string): BreadAction {
+    const action = Object.hasOwn(this.actions, name) ? this.actions[name] : undefined;
+    if (!action) throw new Error('Did not recognize form action: ' + name);
+    return action;
+  }
+
+  /** Definition of the action this provider was created for. */
+  protected get currentAction(): BreadAction {
+    return this.getAction(this.action);
+  }
+
   userIsSignedIn(): boolean {
     if (!this.req.user) {
       this.renderSigninRequired({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
       });
       return false;
     } else return true;
@@ -369,7 +379,7 @@ class AbstractBREADProvider {
   userIsTrusted(): boolean {
     if (!this.req.user || !this.req.user.isTrusted) {
       this.renderPermissionError({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
         detailsKey: 'must be trusted',
       });
       return false;
@@ -382,7 +392,7 @@ class AbstractBREADProvider {
     else if (action === 'delete' && data.userCanDelete) return true;
     else {
       this.renderPermissionError({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
       });
       return false;
     }
@@ -401,7 +411,7 @@ class AbstractBREADProvider {
   addPreFlightCheck(actions: string[] | undefined, check: PreFlightCheck): void {
     const targetActions = actions ?? Object.keys(this.actions);
 
-    for (const action of targetActions) this.actions[action].preFlightChecks.push(check);
+    for (const action of targetActions) this.getAction(action).preFlightChecks.push(check);
   }
 
   static getDefaultRoutes(resource: string): BakeRouteMap {
@@ -470,19 +480,16 @@ class AbstractBREADProvider {
       };
     }
 
-    for (const action in resolvedRoutes) {
+    for (const [action, route] of Object.entries(resolvedRoutes)) {
       // Extract variable placeholders
-      const idMatches = resolvedRoutes[action].path.match(/\/(:(.*?))(\/|$)/g);
+      const idMatches = route.path.match(/\/(:(.*?))(\/|$)/g);
       // Extract variable names
       const idArray = idMatches ? idMatches.map(id => id.match(/\w+/)?.[0] ?? '') : [];
 
       // Register router function for each specified method (GET, POST, etc.).
       // The router methods like router.get() are lower case.
-      for (const method of resolvedRoutes[action].methods)
-        router[method === 'GET' ? 'get' : 'post'](
-          resolvedRoutes[action].path,
-          bakeRoute(action, method, idArray)
-        );
+      for (const method of route.methods)
+        router[method === 'GET' ? 'get' : 'post'](route.path, bakeRoute(action, method, idArray));
     }
 
     return router;

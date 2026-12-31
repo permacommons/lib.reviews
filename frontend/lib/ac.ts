@@ -242,8 +242,8 @@ class Autocomplete<Row extends object> {
         this.setSelectedIndex(this.selectedIndex + 1);
         break;
       case Autocomplete.KEYCODE.RIGHT:
-        if (this.selectedIndex > -1 && this.results[this.selectedIndex]) {
-          this.inputEl.value = this.getText(this.results[this.selectedIndex], this.primaryTextKey);
+        if (this.selectedResult) {
+          this.inputEl.value = this.getText(this.selectedResult, this.primaryTextKey);
           this.isRightArrowComplete = true;
         }
         break;
@@ -269,6 +269,11 @@ class Autocomplete<Row extends object> {
     this.timeoutID = setTimeout(() => this.requestMatch(), this.delay);
   }
 
+  /** Result for the selected row, if any. */
+  get selectedResult(): Row | undefined {
+    return this.results[this.selectedIndex];
+  }
+
   setSelectedIndex(index: number) {
     if (!this.rows.length) return;
 
@@ -277,23 +282,25 @@ class Autocomplete<Row extends object> {
     if (nextIndex >= this.rows.length) nextIndex = nextIndex - this.rows.length;
     if (nextIndex < 0) nextIndex = this.rows.length + nextIndex;
 
-    if (this.selectedIndex >= 0 && this.rows[this.selectedIndex]) {
-      const previousRow = this.rows[this.selectedIndex];
+    const row = this.rows[nextIndex];
+    if (!row) return;
+
+    const previousRow = this.rows[this.selectedIndex];
+    if (previousRow) {
       previousRow.classList.remove('selected');
       this._removeClasses(previousRow, 'SELECTED_ROW');
       this._addClasses(previousRow, 'ROW');
       previousRow.setAttribute('aria-selected', 'false');
     }
 
-    const row = this.rows[nextIndex];
     this._addClasses(row, 'SELECTED_ROW');
     row.classList.add('selected');
     row.setAttribute('aria-selected', 'true');
     this.selectedIndex = nextIndex;
     this.inputEl.setAttribute('aria-activedescendant', row.id);
 
-    if (this.isRightArrowComplete)
-      this.inputEl.value = this.getText(this.results[this.selectedIndex], this.primaryTextKey);
+    if (this.isRightArrowComplete && this.selectedResult)
+      this.inputEl.value = this.getText(this.selectedResult, this.primaryTextKey);
   }
 
   handleClick(event: Event) {
@@ -318,9 +325,9 @@ class Autocomplete<Row extends object> {
   }
 
   trigger(event: Event) {
-    if (this.selectedIndex < 0 || !this.results[this.selectedIndex]) return;
+    const result = this.selectedResult;
+    if (!result) return;
 
-    const result = this.results[this.selectedIndex];
     this.value = this.getText(result, this.primaryTextKey);
     this.inputEl.value = this.value;
     this.inputEl.blur();
@@ -388,7 +395,7 @@ class Autocomplete<Row extends object> {
     if (this.results.length) {
       const fragment = document.createDocumentFragment();
       this.results.forEach((result, index) => {
-        const row = typeof this.rowFn === 'function' ? this.rowFn(result) : this.createRow(index);
+        const row = typeof this.rowFn === 'function' ? this.rowFn(result) : this.createRow(result);
 
         if (!row) return;
 
@@ -420,8 +427,7 @@ class Autocomplete<Row extends object> {
     return typeof text === 'string' ? text : '';
   }
 
-  createRow(index: number): HTMLElement {
-    const data = this.results[index];
+  createRow(data: Row): HTMLElement {
     const element = Autocomplete.createEl('div', this.getCSS('ROW'));
 
     const primary = Autocomplete.createEl('span', this.getCSS('PRIMARY_SPAN'));
@@ -526,8 +532,8 @@ class Autocomplete<Row extends object> {
 
   static encodeQuery(obj: Record<string, string | number | boolean>): string {
     if (!obj || typeof obj !== 'object') return '';
-    return Object.keys(obj)
-      .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(obj[key])}`)
+    return Object.entries(obj)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
       .join('&');
   }
 
