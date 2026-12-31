@@ -17,6 +17,7 @@ import {
   Endpoints,
   Follow,
   Group,
+  Image,
   isActor,
   LanguageString,
   Note,
@@ -414,6 +415,11 @@ export default class FederationService {
       endpoints: new Endpoints({ sharedInbox: ctx.getInboxUri() }),
       publicKey: keys[0]?.cryptographicKey,
       assertionMethods: keys.map(key => key.multikey),
+      // Rendered from the SVG files of the same name, as Mastodon does not accept SVG avatars
+      icon: new Image({
+        url: new URL(`/static/img/avatar-${actor.kind}.png`, this.siteURL),
+        mediaType: 'image/png',
+      }),
       manuallyApprovesFollowers: false,
       discoverable: true,
     };
