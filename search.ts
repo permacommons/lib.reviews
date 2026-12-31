@@ -278,8 +278,8 @@ const search = {
         for (const innerHit of hit.inner_hits[type].hits.hits) {
           if (innerHit.highlight) {
             const seenHighlights: string[] = [];
-            for (const key of Object.keys(innerHit.highlight)) {
-              innerHit.highlight[key] = innerHit.highlight[key].filter((highlight: string) => {
+            for (const [key, highlights] of Object.entries(innerHit.highlight)) {
+              innerHit.highlight[key] = highlights.filter((highlight: string) => {
                 if (seenHighlights.indexOf(highlight) === -1) {
                   seenHighlights.push(highlight);
                   return true;
@@ -541,7 +541,7 @@ const search = {
     // for to the index, even if they're not yet supported by lib.reviews, so
     // we don't have to keep updating the index. Languages without analyzers
     // will be processed by the 'standard' analyzer (no stemming)
-    for (const lang of Object.keys(analyzers)) {
+    for (const [lang, analyzer] of Object.entries(analyzers)) {
       // Splice from language array so we can process remaining languages differently
       const langPos = validLangs.indexOf(lang as LocaleCode | 'und');
       if (langPos !== -1) validLangs.splice(langPos, 1);
@@ -556,7 +556,7 @@ const search = {
           // as appropriate
           processed: {
             type: 'text',
-            analyzer: analyzers[lang],
+            analyzer,
             index_options: 'offsets', // for sentence-based highlighting
           },
           ...(completionMapping && { completion: search.getCompletionMapping() }),

@@ -390,7 +390,7 @@ class ReviewProvider extends AbstractBREADProvider {
     if (review.thing) {
       if (review.thing.label)
         titleParam = mlString.resolve(this.req.locale, review.thing.label)?.str;
-      else if (review.thing.urls?.length) titleParam = urlUtils.prettify(review.thing.urls[0]);
+      else if (review.thing.urls?.[0]) titleParam = urlUtils.prettify(review.thing.urls[0]);
     }
 
     // No permission checks on reads, so we have to do this manually
@@ -461,7 +461,7 @@ class ReviewProvider extends AbstractBREADProvider {
       'review-form',
       {
         formValues,
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
         pageErrors: !this.isPreview ? pageErrors : undefined, // Don't show errors on preview
         isPreview: this.isPreview,
         preview: this.preview,
@@ -488,10 +488,10 @@ class ReviewProvider extends AbstractBREADProvider {
 
   async addFromThing_GET(thing: ThingInstance): Promise<void> {
     try {
-      const reviews = await thing.getReviewsByUser(this.req.user);
-      if (reviews.length) {
+      const [existingReview] = await thing.getReviewsByUser(this.req.user);
+      if (existingReview) {
         this.req.flash('pageMessages', this.req.__('you already wrote a review'));
-        return this.res.redirect(`/review/${reviews[0].id}/edit`);
+        return this.res.redirect(`/review/${existingReview.id}/edit`);
       }
       await this.add_GET(undefined, thing);
     } catch (error) {
@@ -865,7 +865,7 @@ class ReviewProvider extends AbstractBREADProvider {
     // Trying to delete recursively, but can't!
     if (withThing && !review.thing.userCanDelete)
       return this.renderPermissionError({
-        titleKey: this.actions[this.action].titleKey,
+        titleKey: this.currentAction.titleKey,
       });
 
     // Validate review count before allowing thing deletion

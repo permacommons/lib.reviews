@@ -238,6 +238,20 @@ function checkRequired(
 }
 
 /**
+ * Get the file revision for the uploaded file at the same position.
+ *
+ * @param fileRevs
+ *  file revisions, in the order of the uploaded files
+ * @param index
+ *  position of the uploaded file
+ */
+function getFileRev(fileRevs: FileInstance[], index: number): FileInstance {
+  const fileRev = fileRevs[index];
+  if (!fileRev) throw new Error(`No file revision for uploaded file at position ${index}.`);
+  return fileRev;
+}
+
+/**
  * Add all metadata to each file revision (does not save)
  *
  * @param files
@@ -251,8 +265,8 @@ function checkRequired(
  */
 function addMetadata(files: UploadFile[], fileRevs: FileInstance[], data: UploadMetadata) {
   const multiple = Boolean(data.multiple);
-  fileRevs.forEach((fileRev, index) =>
-    addMetadataToFileRev(files[index], fileRevs[index], data, { addSuffix: multiple })
+  files.forEach((file, index) =>
+    addMetadataToFileRev(file, getFileRev(fileRevs, index), data, { addSuffix: multiple })
   );
   return fileRevs;
 }
@@ -303,15 +317,18 @@ function addMetadataToFileRev(
  *  the saved file metadata revisions
  */
 function reportUploadSuccess(files: UploadFile[], res: UploadResponse, fileRevs: FileInstance[]) {
-  const uploads = files.map((file, index) => ({
-    originalName: file.originalname,
-    uploadedFileName: file.filename,
-    fileID: fileRevs[index].id,
-    description: fileRevs[index].description,
-    license: fileRevs[index].license,
-    creator: fileRevs[index].creator,
-    source: fileRevs[index].source,
-  }));
+  const uploads = files.map((file, index) => {
+    const { id, description, license, creator, source } = getFileRev(fileRevs, index);
+    return {
+      originalName: file.originalname,
+      uploadedFileName: file.filename,
+      fileID: id,
+      description,
+      license,
+      creator,
+      source,
+    };
+  });
   res.status(200);
   res.type('json');
   res.send(

@@ -229,11 +229,11 @@ export function disableRequiredGroup(groupID: string): void {
  * Used to adjust positioning after DOM mutations.
  */
 export const repaintFocusedHelp = (): void => {
-  let $focused = $(':focus');
-  if (!$focused.length) return;
+  let focused = $(':focus')[0];
+  if (!focused) return;
 
-  let id = $focused.attr('data-acts-as') || $focused[0].id;
-  if (id && $(`[data-help-for=${id}]`).length) showInputHelp.apply($focused[0]);
+  let id = $(focused).attr('data-acts-as') || focused.id;
+  if (id && $(`[data-help-for=${id}]`).length) showInputHelp.apply(focused);
 };
 
 /**
@@ -245,8 +245,9 @@ export const repaintFocusedHelp = (): void => {
 export function addHelpListeners($input: JQuery<HTMLElement>): void {
   $input.focus(showInputHelp);
   $input.blur(hideInputHelp);
-  if (typeof MutationObserver !== 'undefined') {
-    new MutationObserver(repaintFocusedHelp).observe($input[0], {
+  const input = $input[0];
+  if (input && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(repaintFocusedHelp).observe(input, {
       attributes: true,
       attributeFilter: ['style'],
     });
@@ -404,11 +405,13 @@ function showInputHelp(this: HTMLElement): void {
   $('.help-text').hide();
   $(`#${id}-help`).show();
 
-  if ($(`label[for=${id}]`)[0]) {
+  const label = $(`label[for=${id}]`)[0];
+  const help = $(`#${id}-help`)[0];
+  if (label && help) {
     let posHelp;
     let posLabel;
-    posLabel = $(`label[for=${id}]`)[0].getBoundingClientRect();
-    posHelp = $(`#${id}-help`)[0].getBoundingClientRect();
+    posLabel = label.getBoundingClientRect();
+    posHelp = help.getBoundingClientRect();
 
     let maxRight: number | undefined;
     $(this)
@@ -900,6 +903,7 @@ function initializeLibreviews(): LibreviewsAPI {
   $('[data-copy]').click(function () {
     let copySourceID = $(this).attr('data-copy');
     let copySource = $(`#${copySourceID}`)[0];
+    if (!copySource) return;
 
     let range = document.createRange();
     range.selectNode(copySource);

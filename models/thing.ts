@@ -384,10 +384,7 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
       const rv: Record<string, AdapterLookupData[]> = {};
       results.forEach(result => {
         if (result && typeof result.sourceID === 'string' && typeof result.data === 'object') {
-          if (!Array.isArray(rv[result.sourceID])) {
-            rv[result.sourceID] = [];
-          }
-          rv[result.sourceID].unshift(result.data);
+          (rv[result.sourceID] ??= []).unshift(result.data);
         }
       });
       return rv;

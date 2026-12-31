@@ -113,7 +113,10 @@ export default abstract class AbstractAutocompleteAdapter<
    * `super.setupAutocomplete()` first.
    */
   setupAutocomplete(): void {
-    const widget = new Autocomplete<Row>($<HTMLInputElement>(this.searchBoxSelector)[0]);
+    const inputEl = $<HTMLInputElement>(this.searchBoxSelector)[0];
+    if (!inputEl) throw new Error(`No search box found for selector: ${this.searchBoxSelector}`);
+
+    const widget = new Autocomplete<Row>(inputEl);
     const ac: AdapterWidget<Row, this> = Object.assign(widget, {
       adapter: this,
       // Custom function for showing "No results" text

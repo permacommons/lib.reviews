@@ -99,7 +99,7 @@ function getThingLabel(thing: ThingInstance | null | undefined, locale: string):
     }
   }
 
-  if (thing.urls && thing.urls.length) {
+  if (thing.urls?.[0]) {
     return urlUtils.prettify(thing.urls[0]);
   }
 

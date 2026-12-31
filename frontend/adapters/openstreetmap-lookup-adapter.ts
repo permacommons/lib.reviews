@@ -37,12 +37,12 @@ class OpenStreetMapLookupAdapter extends AbstractLookupAdapter {
           if (typeof data != 'object' || !data.elements || !data.elements.length)
             return reject(new Error(`No OpenStreetMap data received for ${type} ID: ${id}`));
 
-          if (!data.elements[0].tags || !data.elements[0].tags.name)
-            return reject(new Error(`No name set for ${type} ID: ${id}`));
+          const label = data.elements[0]?.tags?.name;
+          if (!label) return reject(new Error(`No name set for ${type} ID: ${id}`));
 
           resolve({
             data: {
-              label: data.elements[0].tags.name,
+              label,
             },
             sourceID: this.sourceID!,
           });

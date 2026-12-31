@@ -23,7 +23,7 @@ import reviewHandlers from './review-handlers.ts';
 
 const userHandlers = {
   async processEdit(req: HandlerRequest, res: HandlerResponse, next: HandlerNext) {
-    const { name } = req.params;
+    const { name = '' } = req.params;
 
     try {
       const user = await User.findByURLName(name, {
@@ -108,7 +108,7 @@ const userHandlers = {
 
   getUserHandler({ editBio = false }: { editBio?: boolean } = {}) {
     return async (req: HandlerRequest, res: HandlerResponse, next: HandlerNext) => {
-      const { name } = req.params;
+      const { name = '' } = req.params;
       try {
         const user = await User.findByURLName(name, {
           withData: true,
@@ -221,7 +221,7 @@ const userHandlers = {
 
   getUserFeedHandler({ format }: { format?: string } = {}) {
     return async (req: HandlerRequest, res: HandlerResponse, next: HandlerNext) => {
-      const { name } = req.params;
+      const { name = '' } = req.params;
       const offsetDate = coerceDate(req.params.utcisodate);
 
       try {

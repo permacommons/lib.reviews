@@ -48,7 +48,7 @@ function codeBlockRule(nodeType: NodeType): InputRule {
 // the number of `#` signs.
 function headingRule(nodeType: NodeType, maxLevel: number): InputRule {
   return textblockTypeInputRule(new RegExp(`^(#{1,${maxLevel}})\\s$`), nodeType, match => ({
-    level: match[1].length,
+    level: match[1]?.length ?? 1,
   }));
 }
 

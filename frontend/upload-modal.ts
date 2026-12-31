@@ -181,8 +181,9 @@ ${messages.ok}
 
 function expandModal(): void {
   const files = ($('#upload-input')[0] as HTMLInputElement).files;
-  if (!files || files.length === 0) return;
-  $('#upload-label-text').text(files[0].name);
+  const file = files?.[0];
+  if (!file) return;
+  $('#upload-label-text').text(file.name);
   enableUpload();
   $('#upload-modal-page-1-expansion').slideDown(200);
   $('#upload-modal-description').focus();

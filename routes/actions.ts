@@ -701,7 +701,7 @@ router.get(
   '/register/:code',
   async (req: ActionsRequest, res: ActionsResponse, next: HandlerNext) => {
     viewInSignupLanguage(req);
-    const { code } = req.params;
+    const { code = '' } = req.params;
 
     try {
       const inviteLink: InviteLinkInstance = await InviteLinkModel.get(code);
@@ -784,7 +784,7 @@ router.post(
   async (req: ActionsRequest, res: ActionsResponse, next: HandlerNext) => {
     viewInSignupLanguage(req);
 
-    const { code } = req.params;
+    const { code = '' } = req.params;
 
     try {
       const inviteLink: InviteLinkInstance = await InviteLinkModel.get(code);
@@ -1024,7 +1024,7 @@ async function sendRegistrationForm(
 ) {
   const pageErrors = req.flash('pageErrors');
 
-  const { code } = req.params;
+  const { code = '' } = req.params;
   const body: ActionsRequestBody = req.body ?? {};
 
   const rawTeams = req.query.team;

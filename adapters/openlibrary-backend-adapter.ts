@@ -113,10 +113,10 @@ export default class OpenLibraryBackendAdapter extends AbstractBackendAdapter {
 
     let language = 'und'; // undetermined language, which is a valid key for storage
 
-    if (Array.isArray(data.languages) && data.languages.length) {
-      const languageKey = data.languages[0].key;
-      const code = (languageKey.match(/\/languages\/(.*)/) || [])[1];
-      language = openLibraryToNative[code] || language;
+    const firstLanguage = Array.isArray(data.languages) ? data.languages[0] : undefined;
+    if (firstLanguage) {
+      const code = firstLanguage.key.match(/\/languages\/(.*)/)?.[1];
+      if (code) language = openLibraryToNative[code] || language;
     }
 
     const result: AdapterLookupResult = {

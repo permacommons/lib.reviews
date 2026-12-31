@@ -3,7 +3,8 @@
   "extends": "./tsconfig.backend.json",
   "compilerOptions": {
     "types": ["node", "ava"],
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "noUncheckedIndexedAccess": false
   },
   "include": [
     "tests/**/*.ts",

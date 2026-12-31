@@ -65,8 +65,7 @@ if (typeof window !== 'undefined' && window.getSelection && document.createRange
 
         charIndex = nextCharIndex;
       } else if (node.hasChildNodes()) {
-        let i = node.childNodes.length;
-        while (i--) nodeStack.push(node.childNodes[i]);
+        nodeStack.push(...Array.from(node.childNodes).reverse());
       }
     }
 

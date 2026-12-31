@@ -90,7 +90,7 @@ router.get('/thing', (req: ApiRouteRequest, res: ApiRouteResponse, next: Handler
 router.get(
   '/suggest/thing/:prefix',
   (req: ApiRouteRequest, res: ApiRouteResponse, next: HandlerNext) => {
-    const prefix = req.params.prefix.trim();
+    const prefix = (req.params.prefix ?? '').trim();
     const localeCode: LibReviews.LocaleCode = languages.isValid(req.locale)
       ? (req.locale as LibReviews.LocaleCode)
       : 'en';
@@ -104,7 +104,7 @@ router.get(
         const suggestions: Record<string, unknown> = {};
         rv.results = suggestions;
         for (const [key, [suggestion]] of Object.entries(results.suggest)) {
-          const entries = suggestion.options;
+          const entries = suggestion?.options ?? [];
           for (const option of entries) {
             option.urlID = option._source.urlID;
             option.urls = option._source.urls;
@@ -124,13 +124,12 @@ router.get(
 );
 
 router.get('/user/:name', (req: ApiRouteRequest, res: ApiRouteResponse) => {
-  const { name } = req.params;
+  const { name = '' } = req.params;
   const rv: Record<string, unknown> = {};
   User.filterWhere({
     canonicalName: User.canonicalize(name),
-  }).then(result => {
-    if (result.length) {
-      let user = result[0];
+  }).then(([user]) => {
+    if (user) {
       rv.id = user.id;
       rv.displayName = user.displayName;
       rv.canonicalName = user.canonicalName;

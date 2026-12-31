@@ -197,12 +197,12 @@ const reviewStaticMethods = defineStaticMethods(reviewManifest, {
     }
 
     debug.db('Review.findOrCreateThing: lookup by URL', { url });
-    const existingThings = await Thing.lookupByURL(url);
-    if (existingThings.length) {
+    const [existingThing] = await Thing.lookupByURL(url);
+    if (existingThing) {
       debug.db('Review.findOrCreateThing: existing thing found', {
-        thingID: existingThings[0].id,
+        thingID: existingThing.id,
       });
-      return existingThings[0] as ThingInstance;
+      return existingThing as ThingInstance;
     }
 
     const date = new Date();

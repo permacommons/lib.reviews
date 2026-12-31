@@ -32,11 +32,8 @@ export async function extractHeadings(
 
   let match;
   while ((match = h2Regex.exec(content)) !== null) {
-    const text = stripTags(match[2]).trim();
-    headings.push({
-      id: match[1],
-      text,
-    });
+    const [, id = '', html = ''] = match;
+    headings.push({ id, text: stripTags(html).trim() });
   }
 
   return headings;

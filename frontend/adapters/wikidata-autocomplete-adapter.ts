@@ -172,7 +172,8 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter<Autocomple
               new Error('Did not get label and description information for query: ' + qNumberUpper)
             );
 
-          if (!entity.labels[language])
+          const label = entity.labels[language]?.value;
+          if (!label)
             return reject(
               new Error(
                 'Did not get a label for ' +
@@ -182,10 +183,7 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter<Autocomple
               )
             );
 
-          const label = entity.labels[language].value;
-          let description: string | undefined;
-
-          if (entity.descriptions[language]) description = entity.descriptions[language].value;
+          const description = entity.descriptions[language]?.value;
 
           resolve({
             data: {
@@ -452,7 +450,7 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter<Autocomple
     // the result set _before_ the filter criteria (disambig pages etc.) are
     // applied. We can just continue from there.
     if (thereAreMoreResults) {
-      const nextOffset = (offset || 0) + +bindings[this.displayResults].ordinal!.value;
+      const nextOffset = (offset || 0) + +bindings[this.displayResults]!.ordinal!.value;
 
       // Add whitespace placeholder
       if (isFirstPage) $navPlaceholder.appendTo($getMore);

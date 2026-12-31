@@ -98,7 +98,7 @@ $('[id^=star-button-]')
 $('#remove-resolved-info').click(removeResolvedInfo).keyup(maybeRemoveResolvedInfo);
 
 // Highlight rating from POST request
-if (postRating) selectStar.apply($(`#star-button-${postRating}`)[0]);
+if (postRating) runHandler(`#star-button-${postRating}`, selectStar);
 
 // We only have to worry about review subject lookup for new reviews,
 // not when editing existing reviews
@@ -141,14 +141,28 @@ if (!editing) {
   });
 
   // Initialize search autocomplete for currently selected source
-  selectSource.apply($<HTMLSelectElement>('#source-selector-dropdown')[0]);
+  runHandler('#source-selector-dropdown', selectSource);
 }
 
 // In case we're in preview mode and have a URL, make sure we fire the URL
 // validation/lookup handlers
 if ($('#preview-contents').length && $('#review-url').val()) {
-  handleURLLookup.apply($<HTMLInputElement>('#review-url')[0]);
-  handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
+  runHandler('#review-url', handleURLLookup);
+  runHandler('#review-url', handleURLValidation);
+}
+
+/**
+ * Run an event handler on the first element matching a selector, if any.
+ *
+ * @param selector - jQuery selector for the element
+ * @param handler - handler to run with the element as `this`
+ */
+function runHandler<Element extends HTMLElement>(
+  selector: string,
+  handler: (this: Element) => void
+): void {
+  const element = $<Element>(selector)[0];
+  if (element) handler.call(element);
 }
 
 /**
@@ -169,8 +183,8 @@ function removeResolvedInfo(): void {
   clearResolvedInfo();
   $('#review-url').val('');
   // Trigger change-related event handlers
-  handleURLLookup.apply($<HTMLInputElement>('#review-url')[0]);
-  handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
+  runHandler('#review-url', handleURLLookup);
+  runHandler('#review-url', handleURLValidation);
   // Update saved data w/ empty URL
   if (sisyphus) sisyphus.saveAllData();
 
@@ -329,7 +343,8 @@ function handleURLLookup(
  *  at the database level.
  */
 function showModalForEditingExistingReview(data: { label: string; thing?: Thing }): void {
-  if (!data.thing || !data.thing.reviews) return;
+  const existingReview = data.thing?.reviews?.[0];
+  if (!existingReview) return;
 
   const $modal = $(`<div class="hidden-regular" id="review-modal"></div>`)
     .append('<p>' + msg('previously reviewed') + '</p>')
@@ -348,7 +363,7 @@ function showModalForEditingExistingReview(data: { label: string; thing?: Thing 
   $('#edit-existing-review').click(() => {
     // Clear draft
     if (sisyphus) sisyphus.manuallyReleaseData();
-    window.location.assign(`/review/${data.thing!.reviews![0].id}/edit`);
+    window.location.assign(`/review/${existingReview.id}/edit`);
   });
   $('#pick-different-subject').click(event => {
     $.modal.close();
@@ -426,11 +441,11 @@ function updateURLAndReviewSubject(data: UpdateCallbackData): void {
 
   // Re-validate URL. There shouldn't be any problems with the new URL, so
   // this will mainly clear out old validation errors.
-  handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
+  runHandler('#review-url', handleURLValidation);
 
   // If user has previously reviewed this, they need to choose to pick a
   // different subject or to edit their existing review
-  if (data.thing && data.thing.reviews) {
+  if (data.thing?.reviews?.length) {
     // Previous adapter may have loaded info
     clearResolvedInfo();
     showModalForEditingExistingReview(data);
@@ -484,7 +499,7 @@ function emptyAllFormFields(event: JQuery.Event): void {
   clearStars();
   $('#review-url,#review-title,#review-text,#review-rating').val('');
   $('#review-url').trigger('change');
-  for (let rte in libreviews.activeRTEs) libreviews.activeRTEs[rte].reRender();
+  for (let rte of Object.values(libreviews.activeRTEs)) rte.reRender();
   if (sisyphus) sisyphus.manuallyReleaseData();
   hideDraftNotice();
   event.preventDefault();
@@ -503,10 +518,9 @@ function restoreDynamicFields(): void {
   for (let key in localStorage) {
     const match = key.match(uploadRegex);
     if (match) {
-      const fieldName = match[1];
+      const [, fieldName = '', fileID] = match;
       // Convert old format to new format
       if (fieldName.startsWith('uploaded-file-')) {
-        const fileID = match[2];
         $('#review-form').append(`<input type="hidden" name="files[]" value="${fileID}">`);
       } else {
         // New format - restore as-is (though this shouldn't happen with current autosave)
@@ -532,7 +546,7 @@ function processLoadedData(): void {
 
   // Only show notice if we've actually recovered some data
   if (rating || $('#review-url').val() || $('#review-title').val() || $('#review-text').val()) {
-    if (rating) selectStar.apply($(`#star-button-${rating}`)[0]);
+    if (rating) runHandler(`#star-button-${rating}`, selectStar);
 
     $('#draft-notice').show();
     // Repaint help in case it got pushed down
@@ -541,8 +555,8 @@ function processLoadedData(): void {
 
   // Show URL issues if appropriate
   if ($('#review-url').length) {
-    handleURLLookup.apply($<HTMLInputElement>('#review-url')[0]);
-    handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
+    runHandler('#review-url', handleURLLookup);
+    runHandler('#review-url', handleURLValidation);
   }
 }
 
@@ -576,7 +590,7 @@ function replaceStar(id: number, src: string, className: string): void {
  */
 function restoreSelected(): void {
   let selectedStar = $('#star-rating-control').attr('data-selected');
-  if (selectedStar) selectStar.apply($(`#star-button-${selectedStar}`)[0]);
+  if (selectedStar) runHandler(`#star-button-${selectedStar}`, selectStar);
 }
 
 /**
@@ -665,7 +679,7 @@ function activateReviewViaDatabase(this: HTMLElement, event: JQuery.Event): void
       bubbles: false,
       cancelable: true,
     });
-    $('#review-search-database')[0].dispatchEvent(focusEvent);
+    $('#review-search-database')[0]?.dispatchEvent(focusEvent);
   }
   // Suppress event bubbling up to window, which the AC widget listens to, and
   // which would unmount the autocomplete function

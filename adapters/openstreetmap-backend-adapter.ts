@@ -73,7 +73,7 @@ export default class OpenStreetMapBackendAdapter extends AbstractBackendAdapter 
       throw new Error('Result from OpenStreetMap did not include any data.');
 
     const first = data.elements[0];
-    if (!first.tags) throw new Error(`No tags set for ${osmType} ID: ${osmID}`);
+    if (!first?.tags) throw new Error(`No tags set for ${osmType} ID: ${osmID}`);
 
     const tags = first.tags;
     const label: AdapterMultilingualString = {};
