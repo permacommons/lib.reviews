@@ -21,6 +21,7 @@ import {
   hasEditConflict,
   revIDField,
 } from '../helpers/edit-conflicts.ts';
+import { getFederationInfo } from '../helpers/federation.ts';
 import feeds from '../helpers/feeds.ts';
 import slugs from '../helpers/slugs.ts';
 import {
@@ -467,7 +468,8 @@ class TeamProvider extends AbstractBREADProvider {
         limit: 3,
       }),
       BlogPost.filterWhere({ teamID: team.id }).count(),
-    ]).then(([result, blogPostCount]) => {
+      getFederationInfo(this.req, 'team', team.id, String(team.urlID), Boolean(team.userCanEdit)),
+    ]).then(([result, blogPostCount, federationInfo]) => {
       let blogPosts = result.blogPosts ?? [];
       let offsetDate = result.offsetDate;
 
@@ -496,6 +498,7 @@ class TeamProvider extends AbstractBREADProvider {
         titleParam,
         blogPosts,
         blogPostCount,
+        federationInfo,
         joinErrors,
         pageMessages,
         founder,
@@ -662,7 +665,12 @@ class TeamProvider extends AbstractBREADProvider {
           .then(updatedRev => {
             updatedRev
               .save()
-              .then(savedRev => this.res.redirect(`/team/${savedRev.urlID}`))
+              .then(savedRev => {
+                this.req.app.locals.federation
+                  ?.profileEdited(team.id)
+                  .catch(error => debug.error('Could not federate team profile', error));
+                this.res.redirect(`/team/${savedRev.urlID}`);
+              })
               .catch(error => {
                 // Another save landed between the conflict check and this one
                 if (error instanceof RevisionConflictError)
@@ -778,6 +786,9 @@ class TeamProvider extends AbstractBREADProvider {
         tags: ['delete-via-form'],
       })
       .then(() => {
+        this.req.app.locals.federation
+          ?.disable(team.id)
+          .catch(error => debug.error('Could not federate team deletion', error));
         this.renderTemplate('team-deleted', {
           titleKey: 'team deleted',
         });

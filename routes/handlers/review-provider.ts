@@ -21,6 +21,7 @@ import User from '../../models/user.ts';
 import search from '../../search.ts';
 // Internal dependencies
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
+import debug from '../../util/debug.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
 import getMessages from '../../util/get-messages.ts';
 import hasErrorName from '../../util/has-error-name.ts';
@@ -595,6 +596,9 @@ class ReviewProvider extends AbstractBREADProvider {
               event: 'new-review',
               data: this.getWebHookData(review, thingOfReview, user),
             });
+            this.req.app.locals.federation
+              ?.reviewCreated(review.id)
+              .catch(error => debug.error('Could not federate new review', error));
 
             User.filterWhere({ id: user.id })
               .increment('inviteLinkCount', { by: 1 })
@@ -773,6 +777,9 @@ class ReviewProvider extends AbstractBREADProvider {
               .then(() => {
                 search.indexReview(review);
                 search.indexThing(review.thing);
+                this.req.app.locals.federation
+                  ?.reviewEdited(review.id)
+                  .catch(error => debug.error('Could not federate edited review', error));
                 this.req.flash('pageMessages', this.req.__('edit saved'));
                 this.res.redirect(`/review/${newRev.id}`);
               })
@@ -893,6 +900,9 @@ class ReviewProvider extends AbstractBREADProvider {
         });
         search.deleteReview(review);
         if (withThing) search.deleteThing(review.thing);
+        this.req.app.locals.federation
+          ?.reviewDeleted(review.id)
+          .catch(error => debug.error('Could not federate review deletion', error));
       })
       .catch(this.next);
   }

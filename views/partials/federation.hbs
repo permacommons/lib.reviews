@@ -1,0 +1,20 @@
+{{#if federationInfo}}
+<div class="federation-info no-print">
+<span class="user-label">{{{__ "fediverse heading"}}}</span><br>
+{{#if federationInfo.address}}
+<p>{{{__ "fediverse address"}}} <b>{{federationInfo.address}}</b></p>
+{{/if}}
+{{#if federationInfo.canManage}}
+<form name="federation-form" action="{{federationInfo.formAction}}" method="post">
+<input type="hidden" value="{{csrfToken}}" name="_csrf">
+{{#if federationInfo.address}}
+<p>{{{__ "fediverse disable help"}}}</p>
+<button type="submit" name="federation-action" value="disable" class="button-compact secondary">{{{__ "fediverse disable"}}}</button>
+{{else}}
+<p>{{#if federationInfo.isTeam}}{{{__ "fediverse enable help team"}}}{{else}}{{{__ "fediverse enable help user"}}}{{/if}}</p>
+<button type="submit" name="federation-action" value="enable" class="button-compact secondary">{{{__ "fediverse enable"}}}</button>
+{{/if}}
+</form>
+{{/if}}
+</div>
+{{/if}}

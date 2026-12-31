@@ -67,6 +67,14 @@ declare module 'config' {
   type WebHookTargets = Record<string, string[]>;
 
   /**
+   * ActivityPub settings (see `util/federation/setup.ts`).
+   */
+  interface FederationConfig {
+    enabled: boolean;
+    inMemory?: boolean;
+  }
+
+  /**
    * Options forwarded to the `irc-upd` client when the webhook bridge connects
    * to Libera Chat and handles nickname recovery (see `tools/irc-bot.ts`).
    */
@@ -139,6 +147,7 @@ declare module 'config' {
     adapterTimeout: number;
     search: SearchConfig;
     webHooks: WebHookTargets;
+    federation?: FederationConfig;
     irc: IRCConfig;
     defaultLocale?: LibReviews.LocaleCode;
     [key: string]: unknown;
@@ -166,6 +175,7 @@ declare module 'config' {
   const config: ConfigModule;
   export type {
     AppConfig,
+    FederationConfig,
     HTTPSConfig,
     IRCConfig,
     IRCConnectionOptions,

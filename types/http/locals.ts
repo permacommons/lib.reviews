@@ -2,6 +2,7 @@ import type { DalContext } from 'rev-dal';
 import type { DataAccessLayer } from 'rev-dal/lib/model-types';
 import type { ViteDevServer } from 'vite';
 import type { UserInstance } from '../../models/user.ts';
+import type FederationService from '../../util/federation/service.ts';
 import type WebHookDispatcher from '../../util/webhooks.ts';
 
 type LocaleCode = LibReviews.LocaleCode;
@@ -46,6 +47,7 @@ export type RequestUser = UserInstance & RequestUserWebFields;
 export interface AppLocals {
   dal?: DalContext | DataAccessLayer;
   webHooks?: WebHookDispatcher;
+  federation?: FederationService;
   vite?: ViteDevServer;
   titleKey?: string;
   locale?: LocaleCode;

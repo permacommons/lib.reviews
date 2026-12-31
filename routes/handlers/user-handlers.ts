@@ -9,6 +9,7 @@ import User from '../../models/user.ts';
 import UserMeta from '../../models/user-meta.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
 import { coerceDate } from '../../util/date.ts';
+import debug from '../../util/debug.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
 import hasErrorName from '../../util/has-error-name.ts';
 import md from '../../util/md.ts';
@@ -17,6 +18,7 @@ import {
   getSubmittedRevID,
   hasEditConflict,
 } from '../helpers/edit-conflicts.ts';
+import { getFederationInfo } from '../helpers/federation.ts';
 import feeds from '../helpers/feeds.ts';
 import render from '../helpers/render.ts';
 import reviewHandlers from './review-handlers.ts';
@@ -52,6 +54,7 @@ const userHandlers = {
         };
 
         await User.createBio(user, bioObj);
+        userHandlers.federateProfile(req, user.id);
         req.flash('pageMessages', req.__('edit saved'));
         res.redirect(`/user/${user.urlName}`);
       } else {
@@ -98,12 +101,20 @@ const userHandlers = {
           if (error instanceof RevisionConflictError) return await showConflict();
           throw error;
         }
+        userHandlers.federateProfile(req, user.id);
         req.flash('pageMessages', req.__('edit saved'));
         res.redirect(`/user/${user.urlName}`);
       }
     } catch (error) {
       return userHandlers.getUserNotFoundHandler(req, res, next, name)(error);
     }
+  },
+
+  // Send a changed bio to followers on other servers
+  federateProfile(req: HandlerRequest, userID: string) {
+    req.app.locals.federation
+      ?.profileEdited(userID)
+      .catch(error => debug.error('Could not federate user profile', error));
   },
 
   getUserHandler({ editBio = false }: { editBio?: boolean } = {}) {
@@ -187,6 +198,13 @@ const userHandlers = {
     if (offsetDate) paginationURL = `/user/${user.urlName}/feed/before/${offsetDate.toISOString()}`;
 
     const isOwnPage = req.user?.id === user.id;
+    const federationInfo = await getFederationInfo(
+      req,
+      'user',
+      user.id,
+      user.urlName ?? '',
+      isOwnPage
+    );
 
     render.template(
       req,
@@ -198,6 +216,7 @@ const userHandlers = {
         deferPageHeader: true, // two-col layout
         userInfo: user,
         isOwnPage,
+        federationInfo,
         feedItems,
         edit,
         scripts: loadEditor ? ['user', 'editor'] : ['user'],

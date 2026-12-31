@@ -3,6 +3,7 @@ import type { VersionedModelConstructor } from 'rev-dal/lib/model-types';
 /** Model types for tests, which load the models themselves only after the DAL is set up. */
 export type AccountRequestModel = typeof import('../../models/account-request.ts').default;
 export type BlogPostModel = typeof import('../../models/blog-post.ts').default;
+export type FederationActorModel = typeof import('../../models/federation-actor.ts').default;
 export type FileModel = typeof import('../../models/file.ts').default;
 export type PasswordResetTokenModel = typeof import('../../models/password-reset-token.ts').default;
 export type ReviewModel = typeof import('../../models/review.ts').default;
@@ -18,6 +19,7 @@ export type UserModel = typeof import('../../models/user.ts').default;
 export interface ModelsByTable {
   account_requests: AccountRequestModel;
   blog_posts: BlogPostModel;
+  federation_actors: FederationActorModel;
   files: FileModel;
   password_reset_tokens: PasswordResetTokenModel;
   reviews: ReviewModel;
