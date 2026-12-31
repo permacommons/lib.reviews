@@ -1,5 +1,4 @@
 import config from 'config';
-import type { Express } from 'express';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import i18n from 'i18n';

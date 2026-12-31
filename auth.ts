@@ -1,4 +1,3 @@
-import type { Express } from 'express';
 import passport from 'passport';
 import passportLocal from 'passport-local';
 import User, { type UserInstance } from './models/user.ts';

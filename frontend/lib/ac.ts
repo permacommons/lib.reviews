@@ -2,29 +2,105 @@
  * Based on the MIT-licensed remote-ac project (https://github.com/danqing/autocomplete).
  * We maintain an in-repo fork to support accessibility improvements and Node 22 tooling.
  */
-const globalRoot =
-  typeof globalThis !== 'undefined'
-    ? globalThis
-    : typeof self !== 'undefined'
-      ? self
-      : typeof window !== 'undefined'
-        ? window
-        : undefined;
-
-('use strict');
-
 const DEFAULT_DELAY_MS = 300;
 const DEFAULT_MIN_LENGTH = 1;
 
+const KEYCODE = {
+  ENTER: 13,
+  ESC: 27,
+  LEFT: 37,
+  UP: 38,
+  RIGHT: 39,
+  DOWN: 40,
+};
+
+const CLASS = {
+  WRAPPER: 'wrap',
+  ROW_WRAPPER: 'rwrap',
+  ROW: 'row',
+  SELECTED_ROW: 'row selected',
+  PRIMARY_SPAN: 'pr',
+  SECONDARY_SPAN: 'sc',
+  MOBILE_INPUT: 'minput',
+  CANCEL: 'cancel',
+};
+
+type ClassKey = keyof typeof CLASS;
+
+/** Builds the URL from which results for a query are fetched. */
+type URLBuilder = (query: string) => string;
+
+/** Obtains results for a query and renders them, in place of the built-in fetch. */
+type RequestHandler<Row extends object> = (
+  this: Autocomplete<Row>,
+  query: string,
+  offset?: number
+) => void;
+
+/** Renders a result, in place of the default row. */
+type RowRenderer<Row extends object> = (this: Autocomplete<Row>, row: Row) => HTMLElement;
+
+/** Handles the selection of a result. */
+type TriggerHandler<Row extends object> = (this: Autocomplete<Row>, row: Row, event: Event) => void;
+
 /**
- * Lightweight autocomplete widget tailored for lib.reviews adapters.
- * Exposes the same surface as the legacy remote-ac package while improving
- * keyboard and assistive technology support.
+ * Lightweight autocomplete widget with keyboard and assistive technology
+ * support, used by the site search and the lookup adapters.
  *
- * @class
+ * @typeParam Row - Result object; `primaryTextKey` and `secondaryTextKey` name
+ *  the properties that hold its display text
  */
-class Autocomplete {
-  constructor(inputEl, urlFn, requestFn, resultFn, rowFn, triggerFn, anchorEl) {
+class Autocomplete<Row extends object> {
+  static KEYCODE = KEYCODE;
+  static CLASS = CLASS;
+
+  inputEl: HTMLInputElement;
+  anchorEl: HTMLElement;
+
+  urlBuilderFn: URLBuilder | null;
+  requestFn: RequestHandler<Row> | null;
+  resultFn: ((data: unknown) => Row[]) | null;
+  rowFn: RowRenderer<Row> | null;
+  triggerFn: TriggerHandler<Row> | null;
+
+  primaryTextKey: string;
+  secondaryTextKey: string;
+  delay: number;
+  minLength: number;
+  cssPrefix: string;
+
+  value: string;
+  results: Row[];
+  rows: HTMLElement[];
+  selectedIndex: number;
+  isRightArrowComplete: boolean;
+  isMounted: boolean;
+
+  el: HTMLElement | null;
+  rowWrapperEl: HTMLElement | null;
+  private _abortController: AbortController | null;
+  private _listId: string;
+  private _rowIdPrefix: string;
+
+  timeoutID: ReturnType<typeof setTimeout> | null;
+  /** Time of the most recent query, for request handlers to detect late responses. */
+  latestQuery: number | undefined;
+
+  keydownHandler: (event: KeyboardEvent) => void;
+  inputHandler: () => void;
+  clickHandler: (event: Event) => void;
+  resizeHandler: () => void;
+  mountHandler: () => void;
+
+  constructor(
+    inputEl: HTMLInputElement,
+    urlFn?: URLBuilder | null,
+    requestFn?: RequestHandler<Row> | null,
+    resultFn?: ((data: unknown) => Row[]) | null,
+    rowFn?: RowRenderer<Row> | null,
+    triggerFn?: TriggerHandler<Row> | null,
+    anchorEl?: HTMLElement | null
+  ) {
     if (!inputEl || typeof inputEl !== 'object')
       throw new TypeError('Autocomplete requires a DOM input element.');
 
@@ -42,7 +118,6 @@ class Autocomplete {
     this.delay = DEFAULT_DELAY_MS;
     this.minLength = DEFAULT_MIN_LENGTH;
     this.cssPrefix = 'ac-';
-    this.adapter = null;
 
     this.value = '';
     this.results = [];
@@ -156,7 +231,7 @@ class Autocomplete {
     this.el.style.width = `${rect.width}px`;
   }
 
-  handleKeydown(event) {
+  handleKeydown(event: KeyboardEvent) {
     switch (event.keyCode) {
       case Autocomplete.KEYCODE.UP:
         event.preventDefault();
@@ -168,7 +243,7 @@ class Autocomplete {
         break;
       case Autocomplete.KEYCODE.RIGHT:
         if (this.selectedIndex > -1 && this.results[this.selectedIndex]) {
-          this.inputEl.value = this.results[this.selectedIndex][this.primaryTextKey];
+          this.inputEl.value = this.getText(this.results[this.selectedIndex], this.primaryTextKey);
           this.isRightArrowComplete = true;
         }
         break;
@@ -194,7 +269,7 @@ class Autocomplete {
     this.timeoutID = setTimeout(() => this.requestMatch(), this.delay);
   }
 
-  setSelectedIndex(index) {
+  setSelectedIndex(index: number) {
     if (!this.rows.length) return;
 
     let nextIndex = index;
@@ -218,11 +293,11 @@ class Autocomplete {
     this.inputEl.setAttribute('aria-activedescendant', row.id);
 
     if (this.isRightArrowComplete)
-      this.inputEl.value = this.results[this.selectedIndex][this.primaryTextKey];
+      this.inputEl.value = this.getText(this.results[this.selectedIndex], this.primaryTextKey);
   }
 
-  handleClick(event) {
-    const target = event.target;
+  handleClick(event: Event) {
+    const target = event.target as Element | null;
     if (!target) return;
 
     if (target === this.inputEl) return;
@@ -231,7 +306,7 @@ class Autocomplete {
       const row = target.closest('[data-rid]');
       if (!row) return;
 
-      const rowId = parseInt(row.getAttribute('data-rid'), 10);
+      const rowId = parseInt(row.getAttribute('data-rid') ?? '', 10);
       if (Number.isNaN(rowId)) return;
 
       this.selectedIndex = rowId;
@@ -242,11 +317,11 @@ class Autocomplete {
     this.unmount();
   }
 
-  trigger(event) {
+  trigger(event: Event) {
     if (this.selectedIndex < 0 || !this.results[this.selectedIndex]) return;
 
     const result = this.results[this.selectedIndex];
-    this.value = result[this.primaryTextKey];
+    this.value = this.getText(result, this.primaryTextKey);
     this.inputEl.value = this.value;
     this.inputEl.blur();
 
@@ -285,7 +360,7 @@ class Autocomplete {
         return response.json();
       })
       .then(results => {
-        this.results = Array.isArray(results) ? results : [];
+        this.results = Array.isArray(results) ? (results as Row[]) : [];
         this.render();
       })
       .catch(error => {
@@ -313,17 +388,12 @@ class Autocomplete {
     if (this.results.length) {
       const fragment = document.createDocumentFragment();
       this.results.forEach((result, index) => {
-        let row = null;
-        if (typeof this.rowFn === 'function') {
-          row = this.rowFn(result);
-        } else {
-          row = this.createRow(index);
-        }
+        const row = typeof this.rowFn === 'function' ? this.rowFn(result) : this.createRow(index);
 
         if (!row) return;
 
         this._addClasses(row, 'ROW');
-        row.setAttribute('data-rid', index);
+        row.setAttribute('data-rid', String(index));
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', 'false');
         row.id = `${this._rowIdPrefix}-${index}`;
@@ -338,39 +408,49 @@ class Autocomplete {
     }
   }
 
-  createRow(index) {
+  /**
+   * Get display text from a result.
+   *
+   * @param row - result to read
+   * @param key - name of the property that holds the text
+   * @returns the text, or an empty string if the result has none
+   */
+  getText(row: Row, key: string): string {
+    const text = (row as Record<string, unknown>)[key];
+    return typeof text === 'string' ? text : '';
+  }
+
+  createRow(index: number): HTMLElement {
     const data = this.results[index];
     const element = Autocomplete.createEl('div', this.getCSS('ROW'));
 
     const primary = Autocomplete.createEl('span', this.getCSS('PRIMARY_SPAN'));
-    primary.appendChild(Autocomplete.createMatchTextEls(this.value, data[this.primaryTextKey]));
+    primary.appendChild(
+      Autocomplete.createMatchTextEls(this.value, this.getText(data, this.primaryTextKey))
+    );
     element.appendChild(primary);
 
-    const secondary = data[this.secondaryTextKey];
+    const secondary = this.getText(data, this.secondaryTextKey);
     if (secondary)
       element.appendChild(Autocomplete.createEl('span', this.getCSS('SECONDARY_SPAN'), secondary));
 
     return element;
   }
 
-  getCSS(key) {
+  getCSS(key: ClassKey): string {
     if (!Object.prototype.hasOwnProperty.call(Autocomplete.CLASS, key))
       throw new Error(`CSS element ID "${key}" not recognized.`);
     return `${this.cssPrefix}${Autocomplete.CLASS[key]}`;
   }
 
-  _addClasses(element, key) {
-    if (!element) return;
-
+  _addClasses(element: HTMLElement, key: ClassKey) {
     const classes = this.getCSS(key).split(/\s+/);
     classes.forEach(cls => {
       if (cls) element.classList.add(cls);
     });
   }
 
-  _removeClasses(element, key) {
-    if (!element) return;
-
+  _removeClasses(element: HTMLElement, key: ClassKey) {
     const classes = this.getCSS(key).split(/\s+/);
     classes.forEach(cls => {
       if (cls) element.classList.remove(cls);
@@ -386,7 +466,7 @@ class Autocomplete {
     return iOS && /WebKit/.test(ua) && !/CriOS/.test(ua);
   }
 
-  static createMatchTextEls(input, complete) {
+  static createMatchTextEls(input: string, complete: string): DocumentFragment {
     const fragment = document.createDocumentFragment();
     if (!complete) return fragment;
 
@@ -412,7 +492,7 @@ class Autocomplete {
     return fragment;
   }
 
-  static createEl(tag, className, textContent) {
+  static createEl(tag: string, className: string | null, textContent?: string): HTMLElement {
     const element = document.createElement(tag);
     if (className)
       className
@@ -423,7 +503,7 @@ class Autocomplete {
     return element;
   }
 
-  static findPosition(el) {
+  static findPosition(el: HTMLElement) {
     const rect = el.getBoundingClientRect();
     const win = Autocomplete._getWindow();
     const doc = el.ownerDocument || (win && win.document);
@@ -444,7 +524,7 @@ class Autocomplete {
     return { left, top };
   }
 
-  static encodeQuery(obj) {
+  static encodeQuery(obj: Record<string, string | number | boolean>): string {
     if (!obj || typeof obj !== 'object') return '';
     return Object.keys(obj)
       .map(key => `${encodeURIComponent(key)}=${encodeURIComponent(obj[key])}`)
@@ -452,9 +532,7 @@ class Autocomplete {
   }
 
   static _getWindow() {
-    if (typeof window !== 'undefined') return window;
-    if (globalRoot && globalRoot.window) return globalRoot.window;
-    return null;
+    return typeof window !== 'undefined' ? window : null;
   }
 
   static _getNavigator() {
@@ -473,7 +551,7 @@ class Autocomplete {
     );
   }
 
-  static _withFallback(primaryFn, fallbackFn) {
+  static _withFallback(primaryFn: () => void, fallbackFn: () => void) {
     try {
       primaryFn();
     } catch (_error) {
@@ -481,27 +559,5 @@ class Autocomplete {
     }
   }
 }
-
-Autocomplete.KEYCODE = {
-  ENTER: 13,
-  ESC: 27,
-  LEFT: 37,
-  UP: 38,
-  RIGHT: 39,
-  DOWN: 40,
-};
-
-Autocomplete.CLASS = {
-  WRAPPER: 'wrap',
-  ROW_WRAPPER: 'rwrap',
-  ROW: 'row',
-  SELECTED_ROW: 'row selected',
-  PRIMARY_SPAN: 'pr',
-  SECONDARY_SPAN: 'sc',
-  MOBILE_INPUT: 'minput',
-  CANCEL: 'cancel',
-};
-
-if (globalRoot && !globalRoot.AC) globalRoot.AC = Autocomplete;
 
 export default Autocomplete;

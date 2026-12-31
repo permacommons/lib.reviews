@@ -20,13 +20,13 @@ export default abstract class AbstractLookupAdapter {
   /**
    * Callback to run after a successful lookup
    */
-  updateCallback: UpdateCallback | Function | null;
+  updateCallback: UpdateCallback | null;
 
   /**
    * @param updateCallback - `(optional)` callback to run after a
    *  successful lookup
    */
-  constructor(updateCallback?: UpdateCallback | Function | null) {
+  constructor(updateCallback?: UpdateCallback | null) {
     // Replace w/ new.target after upgrading to Babel 7.0
     if (this.constructor.name === AbstractLookupAdapter.name)
       throw new TypeError(

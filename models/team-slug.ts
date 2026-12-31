@@ -4,7 +4,6 @@ import debug from '../util/debug.ts';
 import teamSlugManifest, {
   type TeamSlugInstance,
   type TeamSlugInstanceMethods,
-  type TeamSlugModel,
   type TeamSlugStaticMethods,
 } from './manifests/team-slug.ts';
 

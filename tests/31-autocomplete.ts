@@ -1,6 +1,6 @@
 import test from 'ava';
 import { JSDOM } from 'jsdom';
-import Autocomplete from '../frontend/lib/ac.js';
+import Autocomplete from '../frontend/lib/ac.ts';
 
 test.beforeEach(t => {
   const dom = new JSDOM(

@@ -150,7 +150,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     this.messageKeyPrefix = 'team';
   }
 
-  async browse_GET(team: TeamInstance): Promise<void> {
+  override async browse_GET(team: TeamInstance): Promise<void> {
     if (this.action == 'browseAtomDetectLanguage')
       return this.res.redirect(`/team/${team.urlID}/blog/atom/${this.req.locale}`);
 
@@ -217,7 +217,7 @@ class BlogPostProvider extends AbstractBREADProvider {
       .catch(this.next);
   }
 
-  async read_GET(team: TeamInstance): Promise<void> {
+  override async read_GET(team: TeamInstance): Promise<void> {
     BlogPostModel.getWithCreator(this.postID)
       .then(blogPost => {
         if (!blogPost) return this.handleMissingResource('post', this.postID);
@@ -244,7 +244,7 @@ class BlogPostProvider extends AbstractBREADProvider {
       .catch(this.getResourceErrorHandler('post', this.postID));
   }
 
-  add_GET(team: TeamInstance, formValues?: BlogPostFormValues): void {
+  override add_GET(team: TeamInstance, formValues?: BlogPostFormValues): void {
     let pageErrors = this.req.flash('pageErrors');
 
     this.renderTemplate(
@@ -267,7 +267,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     );
   }
 
-  async edit_GET(team: TeamInstance): Promise<void> {
+  override async edit_GET(team: TeamInstance): Promise<void> {
     BlogPostModel.getWithCreator(this.postID)
       .then(blogPost => {
         if (!blogPost) return this.handleMissingResource('post', this.postID);
@@ -280,7 +280,7 @@ class BlogPostProvider extends AbstractBREADProvider {
       .catch(this.getResourceErrorHandler('post', this.postID));
   }
 
-  async edit_POST(team: TeamInstance): Promise<void> {
+  override async edit_POST(team: TeamInstance): Promise<void> {
     BlogPostModel.getWithCreator(this.postID)
       .then(async blogPost => {
         if (!blogPost) return this.handleMissingResource('post', this.postID);
@@ -363,7 +363,7 @@ class BlogPostProvider extends AbstractBREADProvider {
                 // Another save landed between the conflict check and this one
                 if (error instanceof RevisionConflictError)
                   return BlogPostModel.get(blogPost.id).then(showConflict, this.next);
-                this.getResourceErrorHandler('post', this.postID)(error);
+                return this.getResourceErrorHandler('post', this.postID)(error);
               });
           })
           .catch(this.next);
@@ -371,7 +371,7 @@ class BlogPostProvider extends AbstractBREADProvider {
       .catch(this.getResourceErrorHandler('post', this.postID));
   }
 
-  add_POST(team: TeamInstance): void {
+  override add_POST(team: TeamInstance): void {
     const postAction = this.req.body?.['post-action'];
     this.isPreview = postAction === 'preview';
     const formKey = 'new-post';
@@ -426,7 +426,7 @@ class BlogPostProvider extends AbstractBREADProvider {
       .catch(this.next); // Problem getting revision metadata
   }
 
-  async delete_GET(team: TeamInstance): Promise<void> {
+  override async delete_GET(team: TeamInstance): Promise<void> {
     BlogPostModel.getWithCreator(this.postID)
       .then(blogPost => {
         if (!blogPost) return this.handleMissingResource('post', this.postID);
@@ -440,7 +440,7 @@ class BlogPostProvider extends AbstractBREADProvider {
       .catch(this.getResourceErrorHandler('post', this.postID).bind(this));
   }
 
-  async delete_POST(): Promise<void> {
+  override async delete_POST(): Promise<void> {
     BlogPostModel.getWithCreator(this.postID)
       .then(blogPost => {
         if (!blogPost) return this.handleMissingResource('post', this.postID);
@@ -493,7 +493,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     return true;
   }
 
-  loadData(): Promise<TeamInstance> {
+  override loadData(): Promise<TeamInstance> {
     if (!this.id) {
       throw new Error('Team identifier is required to load blog posts.');
     }

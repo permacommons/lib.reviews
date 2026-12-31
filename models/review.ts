@@ -20,7 +20,7 @@ import reviewManifest, {
   type ReviewValidateSocialImageOptions,
   reviewOptions,
 } from './manifests/review.ts';
-import { referenceTeam, type TeamInstance } from './manifests/team.ts';
+import type { TeamInstance } from './manifests/team.ts';
 import { referenceThing, type ThingInstance } from './manifests/thing.ts';
 import { referenceUser, type UserView } from './manifests/user.ts';
 import type { UserAccessContext } from './user.ts';

@@ -24,7 +24,7 @@ import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/h
 import frontendMessages from '../../util/frontend-messages.ts';
 import getMessages from '../../util/get-messages.ts';
 import hasErrorName from '../../util/has-error-name.ts';
-import md, { getMarkdownMessageKeys } from '../../util/md.ts';
+import { getMarkdownMessageKeys } from '../../util/md.ts';
 import ReportedError from '../../util/reported-error.ts';
 import urlUtils from '../../util/url-utils.ts';
 import {
@@ -46,7 +46,6 @@ import {
   csrfField,
   csrfSchema,
   preprocessArrayField,
-  requiredTrimmedString,
 } from '../helpers/zod-forms.ts';
 import AbstractBREADProvider from './abstract-bread-provider.ts';
 
@@ -386,7 +385,7 @@ class ReviewProvider extends AbstractBREADProvider {
     };
   }
 
-  read_GET(review: ReviewInstance): void {
+  override read_GET(review: ReviewInstance): void {
     let titleParam;
     if (review.thing) {
       if (review.thing.label)
@@ -411,7 +410,7 @@ class ReviewProvider extends AbstractBREADProvider {
     });
   }
 
-  async add_GET(formValues?: ReviewFormValues, thing?: ThingInstance): Promise<void> {
+  override async add_GET(formValues?: ReviewFormValues, thing?: ThingInstance): Promise<void> {
     let pageErrors = this.req.flash('pageErrors');
     let pageMessages = this.req.flash('pageMessages');
     let user = this.req.user;
@@ -524,7 +523,7 @@ class ReviewProvider extends AbstractBREADProvider {
     return this.add_POST();
   }
 
-  async add_POST(thing?: ThingInstance): Promise<void> {
+  override async add_POST(thing?: ThingInstance): Promise<void> {
     const languageValue = this.req.body?.['review-language'];
     const language =
       typeof languageValue === 'string' && languageValue.length ? languageValue : 'en';
@@ -617,7 +616,7 @@ class ReviewProvider extends AbstractBREADProvider {
       });
   }
 
-  async loadData(): Promise<ReviewWithThing> {
+  override async loadData(): Promise<ReviewWithThing> {
     const review = await Review.getWithData(this.requiredID);
     if (!review) {
       throw new Error(`Review ${this.id} not found`);
@@ -639,14 +638,14 @@ class ReviewProvider extends AbstractBREADProvider {
     return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID) as Promise<TeamInstance>;
   }
 
-  async edit_GET(review: ReviewWithThing): Promise<void> {
+  override async edit_GET(review: ReviewWithThing): Promise<void> {
     this.editing = true;
     this.revID = review._revID;
     this.teamIDs = getTeamIDs(review);
     await this.add_GET(review, review.thing);
   }
 
-  async edit_POST(review: ReviewWithThing): Promise<void> {
+  override async edit_POST(review: ReviewWithThing): Promise<void> {
     const languageValue = this.req.body?.['review-language'];
     const language =
       typeof languageValue === 'string' ? languageValue : (review.originalLanguage ?? 'en');
@@ -829,7 +828,7 @@ class ReviewProvider extends AbstractBREADProvider {
     }
   }
 
-  async delete_GET(review: ReviewInstance): Promise<void> {
+  override async delete_GET(review: ReviewInstance): Promise<void> {
     let pageErrors = this.req.flash('pageErrors');
 
     // Get review count for the thing to determine if we should show delete-thing checkbox
@@ -849,7 +848,7 @@ class ReviewProvider extends AbstractBREADProvider {
     });
   }
 
-  async delete_POST(review: ReviewWithThing): Promise<void> {
+  override async delete_POST(review: ReviewWithThing): Promise<void> {
     const schema = buildDeleteReviewSchema(this.req);
     const parseResult = schema.safeParse(this.req.body);
 

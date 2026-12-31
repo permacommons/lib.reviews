@@ -1,11 +1,8 @@
 import { randomUUID } from 'crypto';
-import { decodeHTML } from 'entities';
-import isUUID from 'is-uuid';
 import type { JoinOptions } from 'rev-dal';
 import dal from 'rev-dal';
 import { defineInstanceMethods, defineModel, defineStaticMethods } from 'rev-dal/lib/create-model';
 import type { MultilingualString } from 'rev-dal/lib/ml-string';
-import type { VersionedModelInstance } from 'rev-dal/lib/model-types';
 import type {
   AdapterLookupData,
   AdapterLookupResult,
@@ -13,14 +10,12 @@ import type {
 import adapters from '../adapters/adapters.ts';
 import search from '../search.ts';
 import debug from '../util/debug.ts';
-import ReportedError from '../util/reported-error.ts';
 import { generateSlugName } from '../util/slug.ts';
 import urlUtils from '../util/url-utils.ts';
 import type { FileInstance } from './manifests/file.ts';
 import { referenceFile } from './manifests/file.ts';
 import { type ReviewInstance, referenceReview } from './manifests/review.ts';
 import thingManifest, {
-  type MetadataData,
   type SyncData,
   type SyncEntry,
   type SyncField,
@@ -31,7 +26,7 @@ import thingManifest, {
   type ThingStaticMethods,
 } from './manifests/thing.ts';
 import ThingSlug from './thing-slug.ts';
-import User, { fetchUserPublicProfiles, type UserAccessContext, type UserView } from './user.ts';
+import { fetchUserPublicProfiles, type UserAccessContext } from './user.ts';
 
 const Review = referenceReview();
 const File = referenceFile();
@@ -666,65 +661,6 @@ async function _attachUploadersToFiles(files: FileInstance[]): Promise<void> {
       debug.error(serializedError.stack);
     }
   }
-}
-
-/**
- * Validate URL format.
- *
- * @param url - URL to check
- * @returns true if valid
- * @throws ReportedError if invalid
- */
-function _isValidURL(url: string): boolean {
-  if (urlUtils.validate(url)) {
-    return true;
-  } else {
-    throw new ReportedError({
-      message: 'Thing URL %s is not a valid URL.',
-      messageParams: [url],
-      userMessage: 'invalid url',
-      userMessageParams: [],
-    });
-  }
-}
-
-/**
- * Validate metadata JSONB structure.
- *
- * @param metadata - Metadata object to validate
- * @returns true if valid
- */
-function _validateMetadata(metadata: unknown): boolean {
-  if (metadata === null || metadata === undefined) {
-    return true;
-  }
-
-  if (typeof metadata !== 'object' || Array.isArray(metadata)) {
-    throw new Error('Metadata must be an object');
-  }
-
-  // Validate known metadata fields
-  const validFields = ['description', 'subtitle', 'authors'];
-  const entries = Object.entries(metadata as Partial<MetadataData>);
-  for (const [key, value] of entries) {
-    if (validFields.includes(key)) {
-      if (key === 'authors') {
-        // Authors should be an array of multilingual strings
-        if (!Array.isArray(value)) {
-          throw new Error('Authors metadata must be an array');
-        }
-        // Each author should be a multilingual string
-        for (const author of value) {
-          mlString.validate(author, { maxLength: 256 });
-        }
-      } else {
-        // Description and subtitle are multilingual strings
-        mlString.validate(value, { maxLength: key === 'description' ? 512 : 256 });
-      }
-    }
-  }
-
-  return true;
 }
 
 export default Thing;

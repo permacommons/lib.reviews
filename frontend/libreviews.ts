@@ -309,9 +309,6 @@ function setupSearch(): void {
   let ac = new Autocomplete(inputEl, null, requestFn, null, rowFn, triggerFn);
   ac.delay = 0;
 
-  // Store reference for potential manual initialization
-  (inputEl as any)._autocomplete = ac;
-
   // If input is already focused (user started typing before JS loaded),
   // manually mount and trigger search for current value
   if (document.activeElement === inputEl) {
@@ -321,26 +318,21 @@ function setupSearch(): void {
     }
   }
 
-  function triggerFn(result: SearchSuggestion | null, event?: Event): void {
-    if (!result || !result.urlID) return;
+  function triggerFn(result: SearchSuggestion, event: Event): void {
+    if (!result.urlID) return;
 
-    if (event && typeof (event as Event).preventDefault === 'function') event.preventDefault();
+    event.preventDefault();
 
     window.location.href = `/${result.urlID}`;
   }
 
-  function rowFn(this: Autocomplete, row: SearchSuggestion): HTMLDivElement {
+  function rowFn(this: Autocomplete<SearchSuggestion>, row: SearchSuggestion): HTMLDivElement {
     const $row = $('<div>');
 
     const $primary = $('<span>')
       .addClass(this.getCSS('PRIMARY_SPAN'))
       .append(
-        $(
-          Autocomplete.createMatchTextEls(
-            this.value,
-            row[this.primaryTextKey as keyof SearchSuggestion] as string
-          )
-        )
+        $(Autocomplete.createMatchTextEls(this.value, this.getText(row, this.primaryTextKey)))
       )
       .appendTo($row);
 
@@ -354,7 +346,7 @@ function setupSearch(): void {
     return $row[0] as HTMLDivElement;
   }
 
-  function requestFn(this: Autocomplete, query: string): void {
+  function requestFn(this: Autocomplete<SearchSuggestion>, query: string): void {
     let time = Date.now();
     this.latestQuery = time;
     this.results = [];
@@ -796,6 +788,7 @@ function initializePlugins(): void {
       if ($(this).hasClass('switcher-option-selected')) return false;
       $(this).parent().toggleSwitcher();
       eventHandler.call(this, event);
+      return undefined;
     });
 
     return this;

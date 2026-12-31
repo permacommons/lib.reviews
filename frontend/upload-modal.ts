@@ -239,12 +239,12 @@ function startUpload(
     processData: false,
     type: 'POST',
   })
-    .done((res: any) => {
+    .done((res: { uploads: unknown }) => {
       disableSpinner();
       $.modal.close();
       if (successCallback) successCallback(res.uploads);
     })
-    .fail((res: any) => {
+    .fail((res: JQuery.jqXHR) => {
       const errorArray: unknown[] = [];
       disableSpinner();
       enableUpload();
@@ -270,12 +270,12 @@ function startUpload(
 }
 
 function confirmMetadata(event: JQuery.Event): void {
-  const license = $('#upload-metadata-license').val() as string | number | string[] | undefined,
-    source = $('#upload-metadata-source').val() as string | number | string[] | undefined,
-    creator = $('#upload-metadata-creator').val() as string | number | string[] | undefined;
-  $('#upload-modal-license').val(license as any);
-  $('#upload-modal-source').val(source as any);
-  $('#upload-modal-creator').val(creator as any);
+  const license = $('#upload-metadata-license').val(),
+    source = $('#upload-metadata-source').val(),
+    creator = $('#upload-metadata-creator').val();
+  $('#upload-modal-license').val(license ?? '');
+  $('#upload-modal-source').val(source ?? '');
+  $('#upload-modal-creator').val(creator ?? '');
   const info = `
 ${messages.specified}<br>
 <table id="upload-modal-metadata-info">

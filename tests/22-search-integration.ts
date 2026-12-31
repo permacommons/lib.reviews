@@ -1,8 +1,5 @@
 import test, { registerCompletionHandler } from 'ava';
 
-type ThingModel = typeof import('../models/thing.ts').default;
-type ReviewModel = typeof import('../models/review.ts').default;
-
 import { randomUUID } from 'crypto';
 import { initializeDAL, isInitialized } from '../bootstrap/dal.ts';
 import type { ReviewInstance } from '../models/manifests/review.ts';
@@ -24,9 +21,6 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   cleanupTables: ['users', 'things', 'reviews'],
 });
 
-let _Thing: ThingModel;
-let _Review: ReviewModel;
-
 // Track indexing operations
 let indexedItems: MockIndexedItem[] = [];
 
@@ -40,9 +34,6 @@ test.before(async () => {
     { key: 'things', alias: 'Thing' },
     { key: 'reviews', alias: 'Review' },
   ]);
-
-  _Thing = dalFixture.getThingModel();
-  _Review = dalFixture.getReviewModel();
 });
 
 test.beforeEach(async _t => {

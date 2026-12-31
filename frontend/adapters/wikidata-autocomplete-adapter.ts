@@ -1,20 +1,19 @@
-/* global $, config */
-
 import type { LookupResult, UpdateCallback } from '../../types/frontend/adapters.js';
-import type Autocomplete from '../lib/ac.js';
+import $ from '../lib/jquery.js';
 import { msg as libreviewsMsg, repaintFocusedHelp } from '../libreviews.js';
-import AbstractAutocompleteAdapter from './abstract-autocomplete-adapter.js';
+import AbstractAutocompleteAdapter, {
+  type AdapterRow,
+  type AdapterWidget,
+} from './abstract-autocomplete-adapter.js';
 
 interface WikidataEntity {
   labels?: Record<string, { value: string }>;
   descriptions?: Record<string, { value: string }>;
-  [key: string]: any;
 }
 
 interface WikidataAPIResponse {
   success?: boolean;
   entities?: Record<string, WikidataEntity>;
-  [key: string]: any;
 }
 
 interface SPARQLBinding {
@@ -23,22 +22,27 @@ interface SPARQLBinding {
   description?: { value: string };
   matchText?: { value: string };
   ordinal?: { value: string };
-  [key: string]: any;
 }
 
 interface SPARQLResponse {
   results?: {
     bindings?: SPARQLBinding[];
   };
-  [key: string]: any;
 }
 
-interface AutocompleteRow {
-  url: string;
-  label: string;
+interface AutocompleteRow extends AdapterRow {
   title: string;
-  description?: string;
 }
+
+interface NavigationSpec {
+  isFirstPage: boolean;
+  thereAreMoreResults: boolean;
+  bindings: SPARQLBinding[];
+  offset?: number;
+  queryString: string;
+}
+
+type WikidataWidget = AdapterWidget<AutocompleteRow, WikidataAutocompleteAdapter>;
 
 /**
  * This module performs shallow lookups on Wikidata. They are shallow in that
@@ -48,7 +52,7 @@ interface AutocompleteRow {
  *
  * @extends AbstractAutocompleteAdapter
  */
-class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
+class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter<AutocompleteRow> {
   apiBaseURL: string;
   queryServiceBaseURL: string;
   fetchResults: number;
@@ -56,6 +60,9 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
   queryServiceTimeout: number;
   excludedItemClasses: string[];
   nativeToWikidata: Record<string, string>;
+
+  /** Offsets of the result pages before the current one. */
+  protected prevStack: Array<number | undefined> = [];
 
   /**
    * @inheritdoc
@@ -114,7 +121,7 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
    * @returns resolves to a {@link LookupResult} if successful, rejects with
    *  error if not.
    */
-  lookup(url: string): Promise<LookupResult> {
+  override lookup(url: string): Promise<LookupResult> {
     return new Promise((resolve, reject) => {
       const qNumber = (url.match(this.supportedPattern!) || [])[4];
       if (!qNumber)
@@ -192,8 +199,9 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
     });
   }
 
-  setupAutocomplete(): void {
+  override setupAutocomplete(): void {
     super.setupAutocomplete();
+    if (!this.ac) return;
 
     /**
      * We override the default, because we may display different text (stored
@@ -201,16 +209,13 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
      * label field). The display text may include a parenthetical component that
      * highlights a match against an alias, rather than the primary label.
      */
-    this.ac!.primaryTextKey = 'title';
+    this.ac.primaryTextKey = 'title';
 
     /**
      * We override the default; Wikidata can take more of a beating than some
      * other sites. :)
      */
-    this.ac!.delay = 0;
-
-    this.ac!.renderNav = (this._renderNavHandler as any).bind(this.ac);
-    this.ac!.extractRow = (this._extractRowHandler as any).bind(this.ac);
+    this.ac.delay = 0;
   }
 
   /**
@@ -220,17 +225,12 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
    * @param query - the query string
    * @param offset - the offset from which to continue a previous query.
    */
-  protected _requestHandler(
-    this: Autocomplete<AutocompleteRow>,
-    query: string,
-    offset?: number
-  ): void {
+  protected override _requestHandler(this: WikidataWidget, query: string, offset?: number): void {
     const time = Date.now();
 
     // Keep track of most recently fired query so we can ignore responses
     // coming in late
-    if ((this as any).latestQuery === undefined || (this as any).latestQuery < time)
-      (this as any).latestQuery = time;
+    if (this.latestQuery === undefined || this.latestQuery < time) this.latestQuery = time;
 
     this.results = [];
     query = query.trim();
@@ -245,14 +245,10 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
     // Turn on spinner
     this.adapter.enableSpinner();
 
-    const language =
-      (this.adapter as WikidataAutocompleteAdapter).nativeToWikidata[config.language] ||
-      config.language;
+    const language = this.adapter.nativeToWikidata[config.language] || config.language;
 
     // Build union filter of excluded item classes
-    const excludedClassesStr = (
-      this.adapter as WikidataAutocompleteAdapter
-    ).excludedItemClasses.reduce((str, qNumber) => {
+    const excludedClassesStr = this.adapter.excludedItemClasses.reduce((str, qNumber) => {
       if (!str) str = `{ ?item wdt:P31 wd:${qNumber} }`;
       else str += `\n      UNION { ?item wdt:P31 wd:${qNumber} }`;
       return str;
@@ -268,7 +264,7 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
       isFirstPage = true;
       // Keep track of the exact offsets used on previous pages, since
       // they vary due to client-side filtering
-      (this as any).prevStack = [];
+      this.adapter.prevStack = [];
     }
 
     // String will be inside quotes, so let's make sure it can't get out :)
@@ -285,7 +281,7 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
           bd:serviceParam mwapi:search "${escapedQuery}" .
           bd:serviceParam mwapi:language "${language}" .
           bd:serviceParam mwapi:uselang "${language}" .
-          bd:serviceParam mwapi:limit ${(this.adapter as WikidataAutocompleteAdapter).fetchResults} .
+          bd:serviceParam mwapi:limit ${this.adapter.fetchResults} .
           ${offsetStr}
           ?item wikibase:apiOutputItem mwapi:item .
           ?url wikibase:apiOutput "@url" .
@@ -298,17 +294,17 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
     ORDER BY ?ordinal`;
 
     $.get({
-      url: (this.adapter as WikidataAutocompleteAdapter).queryServiceBaseURL,
+      url: this.adapter.queryServiceBaseURL,
       dataType: 'json',
       data: {
         query: sparqlQuery,
         format: 'json',
       },
-      timeout: (this.adapter as WikidataAutocompleteAdapter).queryServiceTimeout,
+      timeout: this.adapter.queryServiceTimeout,
     })
       .done((data: SPARQLResponse) => {
         // Don't update if a more recent query has superseded this one
-        if (time < (this as any).latestQuery) return;
+        if (this.latestQuery !== undefined && time < this.latestQuery) return;
 
         this.adapter.disableSpinner();
         this.results = [];
@@ -326,9 +322,9 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
         }
         let i = 0;
         for (const item of data.results.bindings) {
-          this.results.push(this.extractRow(item, query));
+          this.results.push(this.adapter.extractRow(item, query));
           i++;
-          if (i == (this.adapter as WikidataAutocompleteAdapter).displayResults) break;
+          if (i == this.adapter.displayResults) break;
         }
         this.render();
 
@@ -337,12 +333,10 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
         // query conditions. If we still got back more than we display, we
         // can now render the pagination. Alternatively, if this is already
         // a pagination request, the user should be able to go back as well :)
-        const thereAreMoreResults =
-          data.results.bindings.length >
-          (this.adapter as WikidataAutocompleteAdapter).displayResults;
+        const thereAreMoreResults = data.results.bindings.length > this.adapter.displayResults;
 
         if (thereAreMoreResults || !isFirstPage)
-          this.renderNav({
+          this.adapter.renderNav(this, {
             thereAreMoreResults,
             isFirstPage,
             bindings: data.results.bindings,
@@ -372,12 +366,8 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
    *  application, plus a derived `title` property for rendering this row in
    *  the autocomplete widget.
    */
-  protected _extractRowHandler(
-    this: Autocomplete<AutocompleteRow>,
-    item: SPARQLBinding,
-    queryString: string
-  ): AutocompleteRow {
-    const row = { url: '', label: '', title: '', description: undefined as string | undefined };
+  protected extractRow(item: SPARQLBinding, queryString: string): AutocompleteRow {
+    const row: AutocompleteRow = { url: '', label: '', title: '' };
     row.url = `https:${item.url!.value}`; // Returned URL is protocol relative
 
     if (item.label)
@@ -403,18 +393,12 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
   /**
    * Render next/previous navigation within the autocomplete widget.
    *
+   * @param widget - Widget to add the navigation to
    * @param spec - Navigation settings
    */
-  protected _renderNavHandler(
-    this: Autocomplete<AutocompleteRow>,
-    spec: {
-      isFirstPage: boolean;
-      thereAreMoreResults: boolean;
-      bindings: SPARQLBinding[];
-      offset?: number;
-      queryString: string;
-    }
-  ): void {
+  protected renderNav(widget: WikidataWidget, spec: NavigationSpec): void {
+    if (!widget.rowWrapperEl) return;
+
     const { isFirstPage, thereAreMoreResults, bindings, offset, queryString } = spec;
 
     // CSS classes for template
@@ -454,23 +438,21 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
         `title="${msg.next}"><span class="${css.right}">&nbsp;</span></div>`
     );
 
-    const $wrapper = $((this as any).rowWrapperEl);
+    const $wrapper = $(widget.rowWrapperEl);
     const $getMore = $navWrapper.appendTo($wrapper);
 
     // Add "previous page" navigation
     if (!isFirstPage) {
       $navPreviousPage
         .appendTo($getMore)
-        .click(() => this.requestFn!(queryString, (this as any).prevStack.pop()));
+        .click(() => widget.requestFn?.(queryString, this.prevStack.pop()));
     }
 
     // The query helpfully returns an ordinal, the position of the result in
     // the result set _before_ the filter criteria (disambig pages etc.) are
     // applied. We can just continue from there.
     if (thereAreMoreResults) {
-      const nextOffset =
-        (offset || 0) +
-        +bindings[(this.adapter as WikidataAutocompleteAdapter).displayResults].ordinal!.value;
+      const nextOffset = (offset || 0) + +bindings[this.displayResults].ordinal!.value;
 
       // Add whitespace placeholder
       if (isFirstPage) $navPlaceholder.appendTo($getMore);
@@ -480,8 +462,8 @@ class WikidataAutocompleteAdapter extends AbstractAutocompleteAdapter {
 
       // Add "next page" navigation
       $navNextPage.appendTo($getMore).click(() => {
-        (this as any).prevStack.push(offset);
-        this.requestFn!(queryString, nextOffset);
+        this.prevStack.push(offset);
+        widget.requestFn?.(queryString, nextOffset);
       });
     } else if (!isFirstPage) {
       // Add "MORE RESULTS" centered text

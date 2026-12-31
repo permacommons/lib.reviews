@@ -1,7 +1,7 @@
 import dal from 'rev-dal';
 import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
-import type { InferData, InferVirtual, ModelManifest } from 'rev-dal/lib/model-manifest';
+import type { ModelManifest } from 'rev-dal/lib/model-manifest';
 import languages from '../../locales/languages.ts';
 import type { UserAccessContext, UserView } from './user.ts';
 

@@ -1,7 +1,7 @@
 import { decodeHTML } from 'entities';
 import escapeHTML from 'escape-html';
 import { guessMediaType } from 'markdown-it-html5-media';
-import { setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
+import { toggleMark, wrapIn } from 'prosemirror-commands';
 import {
   blockTypeItem,
   Dropdown,
@@ -16,7 +16,7 @@ import {
   wrapItem,
 } from 'prosemirror-menu';
 import type { Attrs, MarkType, NodeType, Schema } from 'prosemirror-model';
-import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
+import { wrapInList } from 'prosemirror-schema-list';
 import {
   type Command,
   EditorState,

@@ -7,7 +7,7 @@ import type {
 } from 'rev-dal/lib/create-model';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { InferData, InferVirtual, ModelManifest } from 'rev-dal/lib/model-manifest';
-import type { GetOptions, ModelConstructor, ModelInstance } from 'rev-dal/lib/model-types';
+import type { GetOptions, ModelInstance } from 'rev-dal/lib/model-types';
 import { neverNull } from './schema-types.ts';
 import type { TeamInstance } from './team.ts';
 import type { UserMetaInstance } from './user-meta.ts';
