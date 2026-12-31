@@ -7,6 +7,7 @@ export const MAX_POST_LENGTH = 500;
 
 const MAX_SUBJECT_LENGTH = 120;
 const MAX_TITLE_LENGTH = 150;
+const MAX_BYLINE_LENGTH = 100;
 const PARAGRAPH_BREAK = '\n\n';
 const TRUNCATION_MARK = ' …';
 // Shorter fragments of a further paragraph are not worth showing
@@ -14,16 +15,29 @@ const MIN_FRAGMENT_LENGTH = 40;
 // Prefer ending on a full sentence if that fills at least this much of the space
 const MIN_SENTENCE_FILL = 0.6;
 
-export interface PostContentOptions {
-  /** Name of the review subject */
-  subject: string;
+interface PostContentOptions {
   title: string;
-  starRating: number;
-  /** Unescaped markdown source of the review */
+  /** Unescaped markdown source of the full text */
   markdown: string;
   language: string;
-  /** Permanent URL of the review */
+  /** Permanent URL of the full text */
   url: string;
+}
+
+export interface ReviewContentOptions extends PostContentOptions {
+  /** Name of the review subject */
+  subject: string;
+  starRating: number;
+}
+
+export interface BlogPostContentOptions extends PostContentOptions {
+  /** Localized credit to the author; empty if the author is unknown */
+  byline: string;
+}
+
+interface HeaderLine {
+  text: string;
+  isTitle?: boolean;
 }
 
 export interface PostContent {
@@ -44,9 +58,9 @@ const getInlineText = (token: Token): string =>
     .trim();
 
 /**
- * Extract the reviewer's own prose from markdown. Content behind spoiler, NSFW
+ * Extract the author's own prose from markdown. Content behind spoiler, NSFW
  * and custom warnings is never included. Media, code and tables are omitted, as
- * are headings and quotations unless the review has no other text.
+ * are headings and quotations unless there is no other text.
  *
  * @param markdown - Unescaped markdown source
  * @returns Plain text paragraphs
@@ -136,23 +150,13 @@ export function excerpt(paragraphs: string[], maxLength: number, language: strin
   return result;
 }
 
-/**
- * Compose the body of a fediverse post for a review: subject and rating, title,
- * as much of the review as fits, and a link to the full text.
- *
- * @param options - Review data in a single language
- * @returns Post content as HTML and as the equivalent visible text
- */
-export function buildPostContent(options: PostContentOptions): PostContent {
-  const { starRating, markdown, language, url } = options;
-  const subject = shorten(options.subject.trim(), MAX_SUBJECT_LENGTH, language);
-  const title = shorten(options.title.trim(), MAX_TITLE_LENGTH, language);
-  const stars = `${'★'.repeat(starRating)}${'☆'.repeat(5 - starRating)} (${starRating}/5)`;
-
-  const header = [`${subject} ${stars}`];
-  if (title && title.toLowerCase() !== subject.toLowerCase()) header.push(title);
-
-  const fixedLength = [...header, '', url].join(PARAGRAPH_BREAK).length;
+// Combine header lines, as much of the text as fits, and a link to the full text
+function composePost(
+  header: HeaderLine[],
+  { markdown, language, url }: PostContentOptions
+): PostContent {
+  const headerTexts = header.map(line => line.text);
+  const fixedLength = [...headerTexts, '', url].join(PARAGRAPH_BREAK).length;
   const body = excerpt(extractParagraphs(markdown), MAX_POST_LENGTH - fixedLength, language);
 
   const scheme = url.match(/^https?:\/\//)?.[0] ?? '';
@@ -162,14 +166,52 @@ export function buildPostContent(options: PostContentOptions): PostContent {
     `${escapeHTML(url.slice(scheme.length))}</a>`;
 
   return {
-    text: [...header, ...body, url].join(PARAGRAPH_BREAK),
+    text: [...headerTexts, ...body, url].join(PARAGRAPH_BREAK),
     html: [
-      escapeHTML(header[0]),
-      ...header.slice(1).map(line => `<strong>${escapeHTML(line)}</strong>`),
+      ...header.map(({ text, isTitle }) =>
+        isTitle ? `<strong>${escapeHTML(text)}</strong>` : escapeHTML(text)
+      ),
       ...body.map(paragraph => escapeHTML(paragraph)),
       link,
     ]
       .map(paragraph => `<p>${paragraph}</p>`)
       .join(''),
   };
+}
+
+/**
+ * Compose the body of a fediverse post for a review: subject and rating, title,
+ * as much of the review as fits, and a link to the full text.
+ *
+ * @param options - Review data in a single language
+ * @returns Post content as HTML and as the equivalent visible text
+ */
+export function buildReviewContent(options: ReviewContentOptions): PostContent {
+  const { starRating, language } = options;
+  const subject = shorten(options.subject.trim(), MAX_SUBJECT_LENGTH, language);
+  const title = shorten(options.title.trim(), MAX_TITLE_LENGTH, language);
+  const stars = `${'★'.repeat(starRating)}${'☆'.repeat(5 - starRating)} (${starRating}/5)`;
+
+  const header: HeaderLine[] = [{ text: `${subject} ${stars}` }];
+  if (title && title.toLowerCase() !== subject.toLowerCase())
+    header.push({ text: title, isTitle: true });
+  return composePost(header, options);
+}
+
+/**
+ * Compose the body of a fediverse post for a team's blog post: title, author, as
+ * much of the text as fits, and a link to the full text.
+ *
+ * @param options - Blog post data in a single language
+ * @returns Post content as HTML and as the equivalent visible text
+ */
+export function buildBlogPostContent(options: BlogPostContentOptions): PostContent {
+  const { language } = options;
+  const title = shorten(options.title.trim(), MAX_TITLE_LENGTH, language);
+  const byline = shorten(options.byline.trim(), MAX_BYLINE_LENGTH, language);
+
+  const header: HeaderLine[] = [];
+  if (title) header.push({ text: title, isTitle: true });
+  if (byline) header.push({ text: byline });
+  return composePost(header, options);
 }

@@ -704,13 +704,15 @@
    "theme system tooltip": "Use your desktop appearance preference",
    "toc heading": "Contents",
    "fediverse heading": "Fediverse",
-   "fediverse address": "Follow new reviews from Mastodon and similar services:",
+   "fediverse address": "Follow from Mastodon and similar services:",
    "fediverse enable": "Allow following",
    "fediverse disable": "Stop sharing",
    "fediverse enable help user": "Let people on Mastodon and similar services (the “fediverse”) follow your new reviews. Your name, bio and excerpts of your reviews will be copied to other servers. You will not see replies here.",
-   "fediverse enable help team": "Let people on Mastodon and similar services (the “fediverse”) follow this team. It will share new reviews by members who also allow following for their own reviews.",
+   "fediverse enable help team": "Let people on Mastodon and similar services (the “fediverse”) follow this team. It will share the team’s new blog posts, and new reviews by members who also allow following for their own reviews.",
    "fediverse disable help": "If you stop, other servers will be asked to delete the account and its posts, but some may keep copies. All followers will be lost.",
-   "fediverse enabled": "People on Mastodon and similar services can now follow new reviews.",
-   "fediverse disabled": "Reviews are no longer shared with Mastodon and similar services.",
-   "fediverse profile notice": "This account shares reviews from lib.reviews. Replies are not monitored."
+   "fediverse enabled": "People on Mastodon and similar services can now follow this account.",
+   "fediverse disabled": "This account is no longer shared with Mastodon and similar services.",
+   "fediverse profile notice": "This account shares reviews from lib.reviews. Replies are not monitored.",
+   "fediverse profile notice team": "This account shares blog posts and reviews from a team on lib.reviews. Replies are not monitored.",
+   "fediverse byline": "By %s"
 }

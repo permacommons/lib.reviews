@@ -695,5 +695,7 @@
 	"fediverse disable help": "Explanation shown above the button {{msg-libreviews|fediverse disable}}",
 	"fediverse enabled": "Success message",
 	"fediverse disabled": "Success message",
-	"fediverse profile notice": "Notice shown in the profile of a user or team on other fediverse servers"
+	"fediverse profile notice": "Notice shown in the profile of a user on other fediverse servers",
+	"fediverse profile notice team": "Notice shown in the profile of a team on other fediverse servers",
+	"fediverse byline": "Credit to the author, shown below the title when a team's blog post is shared on the fediverse.\n\nParameters:\n* %s - Name of the author"
 }

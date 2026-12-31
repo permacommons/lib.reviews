@@ -14,6 +14,7 @@ import type { TeamInstance } from '../../models/manifests/team.ts';
 // Internal dependencies
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
 import { getLatestDate } from '../../util/date.ts';
+import debug from '../../util/debug.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
 import {
   flashEditConflict,
@@ -356,6 +357,9 @@ class BlogPostProvider extends AbstractBREADProvider {
             newRev
               .save()
               .then(() => {
+                this.req.app.locals.federation
+                  ?.blogPostEdited(blogPost.id)
+                  .catch(error => debug.error('Could not federate edited blog post', error));
                 this.req.flash('pageMessages', this.req.__('edit saved'));
                 this.res.redirect(`/team/${team.urlID}/post/${newRev.id}`);
               })
@@ -413,12 +417,16 @@ class BlogPostProvider extends AbstractBREADProvider {
 
     BlogPostModel.createFirstRevision(this.signedInUser, {
       tags: ['create-via-form'],
+      date: postObj.createdOn,
     })
       .then(rev => {
         Object.assign(rev, postObj);
         rev
           .save()
           .then(savedRev => {
+            this.req.app.locals.federation
+              ?.blogPostCreated(savedRev.id)
+              .catch(error => debug.error('Could not federate new blog post', error));
             this.res.redirect(`/team/${team.urlID}/post/${savedRev.id}`);
           })
           .catch(this.next);
@@ -451,6 +459,9 @@ class BlogPostProvider extends AbstractBREADProvider {
             tags: ['delete-via-form'],
           })
           .then(() => {
+            this.req.app.locals.federation
+              ?.blogPostDeleted(blogPost.id)
+              .catch(error => debug.error('Could not federate blog post deletion', error));
             this.renderTemplate('post-deleted', {
               titleKey: 'blog post deleted',
             });

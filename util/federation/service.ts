@@ -35,6 +35,7 @@ import type { MultilingualString } from 'rev-dal/lib/ml-string';
 import mlString from 'rev-dal/lib/ml-string';
 import type { DataAccessLayer } from 'rev-dal/lib/model-types';
 import { Temporal } from 'temporal-polyfill';
+import BlogPost, { type BlogPostInstance } from '../../models/blog-post.ts';
 import FederationActor from '../../models/federation-actor.ts';
 import type {
   ActorKind,
@@ -48,13 +49,27 @@ import Team from '../../models/team.ts';
 import User from '../../models/user.ts';
 import debug from '../debug.ts';
 import urlUtils from '../url-utils.ts';
-import { buildPostContent } from './post-content.ts';
-import FederationStore, { type FederatedPost } from './store.ts';
+import { buildBlogPostContent, buildReviewContent, type PostContent } from './post-content.ts';
+import FederationStore, { type ContentType, type FederatedPost } from './store.ts';
 
 const OUTBOX_LIMIT = 20;
 
 const ACTOR_PATH = '/ap/actors/{identifier}';
-const REVIEW_PATH = '/ap/reviews/{id}';
+// Fedify allows only one path per type of object, and all content is published as notes
+const NOTE_PATH = '/ap/{collection}/{id}';
+
+const COLLECTIONS: Record<ContentType, string> = { review: 'reviews', 'blog-post': 'posts' };
+
+interface NoteSource {
+  id: URL;
+  /** ID of the account that publishes the note */
+  actorID: string;
+  content: PostContent;
+  language: string;
+  url: URL;
+  createdOn: Date;
+  revisedOn?: Date | null;
+}
 
 export interface FederationServiceOptions {
   dal: DataAccessLayer;
@@ -82,9 +97,9 @@ const resolveText = (language: string, value: MultilingualString | null | undefi
   value ? decodeHTML(mlString.resolve(language, value)?.str ?? '') : '';
 
 /**
- * Lets people on ActivityPub servers follow the reviews of users and teams that
- * have opted in. Users publish their reviews as notes, and teams boost them.
- * Other than follows, incoming activities are ignored.
+ * Lets people on ActivityPub servers follow users and teams that have opted in.
+ * Users publish their reviews as notes, and teams boost them. Teams publish their
+ * blog posts themselves. Other than follows, incoming activities are ignored.
  */
 export default class FederationService {
   readonly federation: Federation<void>;
@@ -105,12 +120,11 @@ export default class FederationService {
     this.registerActors();
     this.registerCollections();
     this.registerInbox();
-    this.federation.setObjectDispatcher(Note, REVIEW_PATH, async (ctx, { id }) => {
+    this.federation.setObjectDispatcher(Note, NOTE_PATH, async (ctx, { collection, id }) => {
       if (!isUUID(id)) return null;
-      const posts = await this.store.getPostsForReview(id);
-      if (!posts.some(post => post.kind === 'user')) return null;
-      const review = await this.loadReview(id);
-      return review && this.buildNote(ctx, review);
+      const original = await this.getOriginalPost(id);
+      if (!original || COLLECTIONS[original.contentType] !== collection) return null;
+      return this.loadNote(ctx, original);
     });
   }
 
@@ -187,11 +201,11 @@ export default class FederationService {
     if (!review) return;
     const [author] = await FederationActor.findEnabled([review.createdBy]);
     if (!author) return;
-    const post = await this.store.addPost(reviewID, author.id);
+    const post = await this.store.addPost('review', reviewID, author.id);
     if (!post) return;
 
     const ctx = this.createContext();
-    const activity = this.buildCreate(ctx, this.buildNote(ctx, review), author.id);
+    const activity = this.buildCreate(ctx, this.buildReviewNote(ctx, review), author.id);
     await this.send(ctx, author.id, [author.id], activity);
     await this.updateBoosts(ctx, review);
   }
@@ -203,26 +217,15 @@ export default class FederationService {
    * @param reviewID - ID of the review
    */
   async reviewEdited(reviewID: string): Promise<void> {
-    const posts = await this.store.getPostsForReview(reviewID);
+    const posts = await this.store.getPostsForContent(reviewID);
     const authorPost = posts.find(post => post.kind === 'user');
     if (!authorPost) return;
     const review = await this.loadReview(reviewID);
     if (!review) return;
 
     const ctx = this.createContext();
-    const note = this.buildNote(ctx, review);
-    await this.send(
-      ctx,
-      authorPost.actorID,
-      posts.map(post => post.actorID),
-      new Update({
-        id: new URL(`#update-${Date.now()}`, note.id ?? undefined),
-        actor: ctx.getActorUri(authorPost.actorID),
-        object: note,
-        to: PUBLIC_COLLECTION,
-        cc: ctx.getFollowersUri(authorPost.actorID),
-      })
-    );
+    const note = this.buildReviewNote(ctx, review);
+    await this.sendUpdate(ctx, note, authorPost.actorID, posts);
     await this.updateBoosts(ctx, review);
   }
 
@@ -232,24 +235,58 @@ export default class FederationService {
    * @param reviewID - ID of the review
    */
   async reviewDeleted(reviewID: string): Promise<void> {
-    const posts = await this.store.getPostsForReview(reviewID);
+    const posts = await this.store.getPostsForContent(reviewID);
     const authorPost = posts.find(post => post.kind === 'user');
     if (!authorPost) return;
 
+    await this.sendDelete(this.createContext(), authorPost, posts);
+  }
+
+  /**
+   * Publish a new blog post, if its team has opted in.
+   *
+   * @param postID - ID of the blog post
+   */
+  async blogPostCreated(postID: string): Promise<void> {
+    const blogPost = await this.loadBlogPost(postID);
+    if (!blogPost) return;
+    const [team] = await FederationActor.findEnabled([blogPost.teamID]);
+    if (!team) return;
+    const post = await this.store.addPost('blog-post', postID, team.id);
+    if (!post) return;
+
     const ctx = this.createContext();
-    const uri = ctx.getObjectUri(Note, { id: reviewID });
-    await this.send(
-      ctx,
-      authorPost.actorID,
-      posts.map(post => post.actorID),
-      new Delete({
-        id: new URL('#delete', uri),
-        actor: ctx.getActorUri(authorPost.actorID),
-        object: new Tombstone({ id: uri }),
-        to: PUBLIC_COLLECTION,
-      })
-    );
-    for (const post of posts) await this.store.removePost(reviewID, post.actorID);
+    const activity = this.buildCreate(ctx, this.buildBlogPostNote(ctx, blogPost), team.id);
+    await this.send(ctx, team.id, [team.id], activity);
+  }
+
+  /**
+   * Send an edited blog post to the team's followers. Posts that were never
+   * published are ignored.
+   *
+   * @param postID - ID of the blog post
+   */
+  async blogPostEdited(postID: string): Promise<void> {
+    const posts = await this.store.getPostsForContent(postID);
+    const [teamPost] = posts;
+    if (!teamPost) return;
+    const blogPost = await this.loadBlogPost(postID);
+    if (!blogPost) return;
+
+    const ctx = this.createContext();
+    const note = this.buildBlogPostNote(ctx, blogPost);
+    await this.sendUpdate(ctx, note, teamPost.actorID, posts);
+  }
+
+  /**
+   * Ask everyone who received a blog post to delete it.
+   *
+   * @param postID - ID of the blog post
+   */
+  async blogPostDeleted(postID: string): Promise<void> {
+    const posts = await this.store.getPostsForContent(postID);
+    const [teamPost] = posts;
+    if (teamPost) await this.sendDelete(this.createContext(), teamPost, posts);
   }
 
   /**
@@ -290,6 +327,71 @@ export default class FederationService {
     }
   }
 
+  private async loadBlogPost(id: string): Promise<BlogPostInstance | null> {
+    try {
+      return await BlogPost.getWithCreator(id);
+    } catch (error) {
+      debug.db('Could not load blog post for federation:', error);
+      return null;
+    }
+  }
+
+  // Find the record of a note's publication, as opposed to its boosts
+  private async getOriginalPost(contentID: string): Promise<FederatedPost | undefined> {
+    const posts = await this.store.getPostsForContent(contentID);
+    return posts.find(post => post.contentType === 'blog-post' || post.kind === 'user');
+  }
+
+  private async loadNote(ctx: Context<void>, post: FederatedPost): Promise<Note | null> {
+    if (post.contentType === 'blog-post') {
+      const blogPost = await this.loadBlogPost(post.contentID);
+      return blogPost && this.buildBlogPostNote(ctx, blogPost);
+    }
+    const review = await this.loadReview(post.contentID);
+    return review && this.buildReviewNote(ctx, review);
+  }
+
+  private async sendUpdate(
+    ctx: Context<void>,
+    note: Note,
+    senderID: string,
+    posts: FederatedPost[]
+  ): Promise<void> {
+    await this.send(
+      ctx,
+      senderID,
+      posts.map(post => post.actorID),
+      new Update({
+        id: new URL(`#update-${Date.now()}`, note.id ?? undefined),
+        actor: ctx.getActorUri(senderID),
+        object: note,
+        to: PUBLIC_COLLECTION,
+        cc: ctx.getFollowersUri(senderID),
+      })
+    );
+  }
+
+  // Withdraw a note along with its boosts, and forget about them
+  private async sendDelete(
+    ctx: Context<void>,
+    original: FederatedPost,
+    posts: FederatedPost[]
+  ): Promise<void> {
+    const uri = this.getNoteURI(ctx, original.contentType, original.contentID);
+    await this.send(
+      ctx,
+      original.actorID,
+      posts.map(post => post.actorID),
+      new Delete({
+        id: new URL('#delete', uri),
+        actor: ctx.getActorUri(original.actorID),
+        object: new Tombstone({ id: uri }),
+        to: PUBLIC_COLLECTION,
+      })
+    );
+    for (const post of posts) await this.store.removePost(post.contentID, post.actorID);
+  }
+
   // Deliver an activity to the followers of all given accounts
   private async send(
     ctx: Context<void>,
@@ -311,7 +413,7 @@ export default class FederationService {
 
   // Bring boosts of a published review in line with the teams it belongs to
   private async updateBoosts(ctx: Context<void>, review: ReviewInstance): Promise<void> {
-    const posts = await this.store.getPostsForReview(review.id);
+    const posts = await this.store.getPostsForContent(review.id);
     const authorPost = posts.find(post => post.kind === 'user');
     if (!authorPost) return;
     const teamIDs = (review.teams ?? []).map(team => team.id);
@@ -319,7 +421,7 @@ export default class FederationService {
     for (const team of await FederationActor.findEnabled(teamIDs)) {
       // Editing an old review should not bring it to the attention of a team's new followers
       if (authorPost.publishedAt < team.enabledAt) continue;
-      const boost = await this.store.addPost(review.id, team.id);
+      const boost = await this.store.addPost('review', review.id, team.id);
       if (!boost) continue;
       const activity = this.buildAnnounce(ctx, review.id, team.id, boost.publishedAt);
       await this.send(ctx, team.id, [team.id], activity);
@@ -344,11 +446,15 @@ export default class FederationService {
     }
   }
 
-  private buildNote(ctx: Context<void>, review: ReviewInstance): Note {
+  private getNoteURI(ctx: Context<void>, type: ContentType, id: string): URL {
+    return ctx.getObjectUri(Note, { collection: COLLECTIONS[type], id });
+  }
+
+  private buildReviewNote(ctx: Context<void>, review: ReviewInstance): Note {
     const language = review.originalLanguage ?? 'en';
     const url = new URL(`/review/${review.id}`, this.siteURL);
     const subjectURL = review.thing?.urls?.[0];
-    const { html } = buildPostContent({
+    const content = buildReviewContent({
       subject:
         resolveText(language, review.thing?.label) ||
         (subjectURL ? urlUtils.prettify(subjectURL) : ''),
@@ -358,28 +464,64 @@ export default class FederationService {
       language,
       url: url.href,
     });
-    const isEdited = review._revDate && review._revDate > review.createdOn;
-
-    return new Note({
-      id: ctx.getObjectUri(Note, { id: review.id }),
-      attribution: ctx.getActorUri(review.createdBy),
-      contents: [html, new LanguageString(html, language)],
+    return this.buildNote(ctx, {
+      id: this.getNoteURI(ctx, 'review', review.id),
+      actorID: review.createdBy,
+      content,
+      language,
       url,
-      published: toInstant(review.createdOn),
-      updated: isEdited ? toInstant(review._revDate as Date) : undefined,
-      to: PUBLIC_COLLECTION,
-      cc: ctx.getFollowersUri(review.createdBy),
+      createdOn: review.createdOn,
+      revisedOn: review._revDate,
     });
   }
 
-  private buildCreate(ctx: Context<void>, note: Note, authorID: string): Create {
+  private buildBlogPostNote(ctx: Context<void>, blogPost: BlogPostInstance): Note {
+    const language = blogPost.originalLanguage ?? 'en';
+    // Unlike a URL containing the team's name, this one is short and remains the same
+    const url = new URL(`/team/${blogPost.teamID}/post/${blogPost.id}`, this.siteURL);
+    const { creator } = blogPost;
+    const content = buildBlogPostContent({
+      title: resolveText(language, blogPost.title),
+      byline: creator
+        ? i18n.__({ phrase: 'fediverse byline', locale: language }, creator.displayName)
+        : '',
+      markdown: resolveText(language, blogPost.text),
+      language,
+      url: url.href,
+    });
+    return this.buildNote(ctx, {
+      id: this.getNoteURI(ctx, 'blog-post', blogPost.id),
+      actorID: blogPost.teamID,
+      content,
+      language,
+      url,
+      createdOn: blogPost.createdOn,
+      revisedOn: blogPost._revDate,
+    });
+  }
+
+  private buildNote(ctx: Context<void>, source: NoteSource): Note {
+    const { id, actorID, content, language, url, createdOn, revisedOn } = source;
+    return new Note({
+      id,
+      attribution: ctx.getActorUri(actorID),
+      contents: [content.html, new LanguageString(content.html, language)],
+      url,
+      published: toInstant(createdOn),
+      updated: revisedOn && revisedOn > createdOn ? toInstant(revisedOn) : undefined,
+      to: PUBLIC_COLLECTION,
+      cc: ctx.getFollowersUri(actorID),
+    });
+  }
+
+  private buildCreate(ctx: Context<void>, note: Note, actorID: string): Create {
     return new Create({
       id: new URL('#create', note.id ?? undefined),
-      actor: ctx.getActorUri(authorID),
+      actor: ctx.getActorUri(actorID),
       object: note,
       published: note.published,
       to: PUBLIC_COLLECTION,
-      cc: ctx.getFollowersUri(authorID),
+      cc: ctx.getFollowersUri(actorID),
     });
   }
 
@@ -394,7 +536,7 @@ export default class FederationService {
       // The time distinguishes repeated boosts, e.g., if a team is removed and added again
       id: new URL(`#boost-${reviewID}-${publishedAt.getTime()}`, actor),
       actor,
-      object: ctx.getObjectUri(Note, { id: reviewID }),
+      object: this.getNoteURI(ctx, 'review', reviewID),
       published: toInstant(publishedAt),
       to: PUBLIC_COLLECTION,
       cc: ctx.getFollowersUri(teamID),
@@ -425,7 +567,9 @@ export default class FederationService {
     };
 
     const describe = (language: string, html: MultilingualString | null | undefined): string => {
-      const notice = i18n.__({ phrase: 'fediverse profile notice', locale: language });
+      const phrase =
+        actor.kind === 'team' ? 'fediverse profile notice team' : 'fediverse profile notice';
+      const notice = i18n.__({ phrase, locale: language });
       return `${(html && mlString.resolve(language, html)?.str) || ''}<p>${notice}</p>`;
     };
 
@@ -510,10 +654,10 @@ export default class FederationService {
   }
 
   private async buildOutboxItem(ctx: Context<void>, post: FederatedPost): Promise<Activity | null> {
-    if (post.kind === 'team')
-      return this.buildAnnounce(ctx, post.reviewID, post.actorID, post.publishedAt);
-    const review = await this.loadReview(post.reviewID);
-    return review && this.buildCreate(ctx, this.buildNote(ctx, review), post.actorID);
+    if (post.contentType === 'review' && post.kind === 'team')
+      return this.buildAnnounce(ctx, post.contentID, post.actorID, post.publishedAt);
+    const note = await this.loadNote(ctx, post);
+    return note && this.buildCreate(ctx, note, post.actorID);
   }
 
   private registerInbox(): void {
