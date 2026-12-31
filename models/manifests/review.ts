@@ -19,7 +19,7 @@ export const reviewOptions = {
 
 export interface ReviewFeedOptions {
   createdBy?: string;
-  offsetDate?: Date;
+  offsetDate?: Date | null;
   onlyTrusted?: boolean;
   thingID?: string;
   withThing?: boolean;
@@ -39,7 +39,7 @@ export interface ReviewCreateOptions {
 }
 
 export interface ReviewValidateSocialImageOptions {
-  socialImageID?: string;
+  socialImageID?: string | null;
   newFileIDs?: string[];
   fileObjects?: Array<FileInstance | { id: string }>;
 }
@@ -155,12 +155,13 @@ type ReviewData = InferData<typeof reviewManifest.schema>;
 /**
  * Input for creating a review - combines schema fields with additional create-time data.
  */
-export type ReviewInputObject = Partial<ReviewData> & {
-  url?: string;
-  thing?: ThingInstance;
-  label?: MultilingualString;
-  teams?: TeamInstance[];
-};
+export type ReviewInputObject = Partial<ReviewData> &
+  Pick<ReviewData, 'createdBy' | 'createdOn' | 'starRating'> & {
+    url?: string;
+    thing?: ThingInstance;
+    label?: MultilingualString;
+    teams?: TeamInstance[];
+  };
 
 export type ReviewModel = ReviewTypes['Model'] & { options: typeof reviewOptions };
 

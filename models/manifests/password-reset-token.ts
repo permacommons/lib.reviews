@@ -18,7 +18,10 @@ const passwordResetTokenManifest = {
       .default(() => randomUUID()),
     userID: types.string().uuid(4).required(true),
     email: types.string().max(128).required(true).sensitive(),
-    createdAt: types.date().default(() => new Date()),
+    createdAt: types
+      .date()
+      .notNull()
+      .default(() => new Date()),
     expiresAt: types.date().required(true),
     usedAt: types.date(),
     ipAddress: types.string().max(64).sensitive(),

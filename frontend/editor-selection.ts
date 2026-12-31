@@ -16,8 +16,9 @@ export interface SavedSelectionRange {
 type SaveSelectionFn = (containerEl: HTMLElement) => SavedSelectionRange;
 type RestoreSelectionFn = (containerEl: HTMLElement, savedSel: SavedSelectionRange) => void;
 
-let saveSelection: SaveSelectionFn;
-let restoreSelection: RestoreSelectionFn;
+// Used when the browser supports neither selection API
+let saveSelection: SaveSelectionFn = () => ({ start: 0, end: 0 });
+let restoreSelection: RestoreSelectionFn = () => undefined;
 
 // Original code by Tim Down; CC-BY-SA - http://ur1.ca/qryjg
 if (typeof window !== 'undefined' && window.getSelection && document.createRange) {
@@ -108,13 +109,6 @@ if (typeof window !== 'undefined' && window.getSelection && document.createRange
       textRange.select();
     };
   }
-}
-
-if (!saveSelection || !restoreSelection) {
-  saveSelection = () => ({ start: 0, end: 0 });
-  restoreSelection = () => {
-    // No-op fallback when document.selection is not available
-  };
 }
 
 export { saveSelection, restoreSelection };

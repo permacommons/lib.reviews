@@ -10,7 +10,7 @@ $('[id^=url-validation-]').each(initializeValidationTemplate);
 $('[data-add-protocol]').click(addProtocol);
 
 // Combined validation handler
-$('input[name="urls[]"]').change(handleURLValidation);
+$<HTMLInputElement>('input[name="urls[]"]').change(handleURLValidation);
 
 // Add new URL row to table
 $('button#add-more').click(addNewURLRow);
@@ -61,7 +61,7 @@ function addNewURLRow(event: JQuery.Event): void {
 
     $newRow.find('[data-add-protocol]').click(addProtocol);
 
-    $newRow.find('input[name="urls[]"]').change(handleURLValidation);
+    $newRow.find<HTMLInputElement>('input[name="urls[]"]').change(handleURLValidation);
   }
 
   event.preventDefault();

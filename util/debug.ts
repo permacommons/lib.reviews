@@ -28,7 +28,7 @@ type RequestLike =
  */
 export interface DebugErrorContext {
   req?: RequestLike;
-  error?: Error & { stack?: string };
+  error?: unknown;
 }
 
 /** Mapping of debug channels available to the application. */
@@ -48,7 +48,7 @@ export interface DebugLoggerMap {
 }
 
 export interface DebugErrorFunction {
-  (this: DebugLoggerMap, message: string, detail?: DebugErrorDetail): void;
+  (this: DebugLoggerMap, message: string, detail?: unknown): void;
   (this: DebugLoggerMap, detail: DebugErrorDetail): void;
 }
 
@@ -81,7 +81,7 @@ function sanitizeForLogging<T>(value: T): T {
  * Singleton wrapper around the `debug` package that exposes the same channel
  * names we used in CommonJS, plus helpers for structured error reporting.
  */
-const logDetail = (logger: Debugger, detail: DebugErrorDetail): void => {
+const logDetail = (logger: Debugger, detail: unknown): void => {
   if (!detail) {
     return;
   }
@@ -97,7 +97,11 @@ const logDetail = (logger: Debugger, detail: DebugErrorDetail): void => {
     return;
   }
 
-  const request = detail.req;
+  if (typeof detail !== 'object') {
+    return;
+  }
+
+  const { req: request, error } = detail as DebugErrorContext;
 
   if (request) {
     if (request.route && 'path' in request.route && request.route.path)
@@ -118,9 +122,9 @@ const logDetail = (logger: Debugger, detail: DebugErrorDetail): void => {
     }
   }
 
-  if (detail.error) {
+  if (error) {
     logger('Stacktrace:');
-    logger(detail.error.stack ?? String(detail.error));
+    logger((error as Partial<Error>).stack ?? String(error));
   }
 };
 
@@ -135,11 +139,7 @@ const debug: DebugLoggerMap = {
   webhooks: debugModule('libreviews:webhooks'),
   errorLog: debugModule('libreviews:error'), // for property access, use debug.error for logging
 
-  error(
-    this: DebugLoggerMap,
-    first: string | DebugErrorDetail,
-    maybeDetail?: DebugErrorDetail
-  ): void {
+  error(this: DebugLoggerMap, first: string | DebugErrorDetail, maybeDetail?: unknown): void {
     const log = this.errorLog;
 
     if (typeof first === 'string') {

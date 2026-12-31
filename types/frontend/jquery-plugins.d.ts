@@ -33,7 +33,7 @@ declare global {
     lockTab(): JQuery<TElement>;
     toggleSwitcher(): JQuery<TElement>;
     conditionalSwitcherClick(
-      handler: (this: HTMLElement, event: JQuery.Event) => void
+      handler: (this: HTMLElement, event: JQuery.TriggeredEvent) => void
     ): JQuery<TElement>;
     powerTip(options?: {
       placement?: 'n' | 's' | 'e' | 'w';

@@ -8,6 +8,7 @@ import type {
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { InferData, InferVirtual, ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { GetOptions, ModelConstructor, ModelInstance } from 'rev-dal/lib/model-types';
+import { neverNull } from './schema-types.ts';
 import type { TeamInstance } from './team.ts';
 import type { UserMetaInstance } from './user-meta.ts';
 
@@ -68,9 +69,9 @@ const userSchema = {
   isTrusted: types.boolean().default(false),
   isSiteModerator: types.boolean().default(false),
   isSuperUser: types.boolean().default(false),
-  suppressedNotices: types.array(types.string()),
+  suppressedNotices: types.array(neverNull(types.string())),
   prefersRichTextEditor: types.boolean().default(false),
-  themePreference: types.string().enum(['light', 'dark', 'system']),
+  themePreference: types.string().enum(['light', 'dark', 'system'] as const),
   urlName: types
     .virtual()
     .returns<string | undefined>()

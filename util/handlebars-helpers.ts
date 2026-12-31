@@ -31,8 +31,8 @@ const getTemplateContext = (options: HelperOptions): TemplateContext =>
  * Resolve any supported mlString structure into the most appropriate translation
  * for the current locale. Used by mlSafeText and mlHTML helpers.
  */
-const resolveMultilingual = (locale: string, value: unknown) =>
-  mlString.resolve(locale, value as MultilingualString | null | undefined);
+const resolveMultilingual = (locale: string | undefined, value: unknown) =>
+  mlString.resolve(locale ?? 'en', value as MultilingualString | null | undefined);
 
 /**
  * Determine whether we should append a language identifier badge.
@@ -204,7 +204,7 @@ hbs.registerHelper(
   'getThingLabel',
   (thing: ThingInstance | null | undefined, options: HelperOptions) => {
     const context = getTemplateContext(options);
-    return getThingLabel(thing, context.locale);
+    return getThingLabel(thing, context.locale ?? 'en');
   }
 );
 
@@ -229,7 +229,7 @@ hbs.registerHelper(
       return '';
     }
     const context = getTemplateContext(options);
-    const label = getThingLabel(thing, context.locale);
+    const label = getThingLabel(thing, context.locale ?? 'en');
     return `<a href="/${thing.urlID ?? ''}">${label || ''}</a>`;
   }
 );
@@ -367,7 +367,7 @@ hbs.registerHelper(
 
 hbs.registerHelper('round', (num, dec) => +num.toFixed(dec));
 
-hbs.registerHelper('ifCond', function (v1, operator, v2, options: HelperOptions) {
+hbs.registerHelper('ifCond', function (this: unknown, v1, operator, v2, options: HelperOptions) {
   switch (operator) {
     case '==':
       return v1 == v2 ? options.fn(this) : options.inverse(this);
@@ -394,7 +394,7 @@ hbs.registerHelper(
   'renderFilePreview',
   (file: { mimeType: string; name: string }, restricted: boolean) => {
     const url = getFileURL(file.name, restricted ? 'restricted/' : '');
-    const wrap = str => `<div class="file-preview">${str}</div>`;
+    const wrap = (str: string) => `<div class="file-preview">${str}</div>`;
     if (/^image\//.test(file.mimeType)) return wrap(`<img src="${url}">`);
     else if (/^video\//.test(file.mimeType)) return wrap(`<video src="${url}" controls>`);
     else if (/^audio\//.test(file.mimeType)) return wrap(`<audio src="${url}" controls>`);
@@ -435,7 +435,7 @@ hbs.registerHelper(
           locale: context.locale,
         },
         file.creator
-          ? resolveMultilingual(context.locale, file.creator).str
+          ? (resolveMultilingual(context.locale, file.creator)?.str ?? '')
           : userLink(file.uploader),
         link
       );

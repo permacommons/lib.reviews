@@ -61,7 +61,7 @@ test.serial('saveAll preserves existing join rows when mutating members', async 
   await team.saveAll();
 
   const teamMembersTable = dalFixture.getTableName('team_members');
-  const rows1 = await dalFixture.dal.query(
+  const rows1 = await dalFixture.query(
     `SELECT user_id, joined_on FROM ${teamMembersTable} WHERE team_id = $1 ORDER BY joined_on ASC`,
     [team.id]
   );
@@ -72,7 +72,7 @@ test.serial('saveAll preserves existing join rows when mutating members', async 
   team.members.push(yetAnotherMember);
   await team.saveAll();
 
-  const rows2 = await dalFixture.dal.query(
+  const rows2 = await dalFixture.query(
     `SELECT user_id, joined_on FROM ${teamMembersTable} WHERE team_id = $1 ORDER BY joined_on ASC`,
     [team.id]
   );

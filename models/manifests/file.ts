@@ -8,6 +8,8 @@ import type { UserAccessContext, UserView } from './user.ts';
 const { mlString, types } = dal;
 const validLicenseValues = ['cc-0', 'cc-by', 'cc-by-sa', 'fair-use'] as const;
 
+export type FileLicense = (typeof validLicenseValues)[number];
+
 const fileManifest = {
   tableName: 'files',
   hasRevisions: true as const,
@@ -18,7 +20,7 @@ const fileManifest = {
     uploadedBy: types.string().uuid(4),
     uploadedOn: types.date(),
     mimeType: types.string(),
-    license: types.string().enum(Array.from(validLicenseValues)),
+    license: types.string().enum(validLicenseValues),
     creator: mlString.getSafeTextSchema(),
     source: mlString.getSafeTextSchema(),
     completed: types.boolean().default(false),
@@ -58,7 +60,7 @@ const fileManifest = {
 } as const satisfies ModelManifest;
 
 export interface FileFeedOptions {
-  offsetDate?: Date;
+  offsetDate?: Date | null;
   limit?: number;
 }
 

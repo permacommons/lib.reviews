@@ -1,7 +1,7 @@
 import escapeHTML from 'escape-html';
 
 import languages from '../../locales/languages.ts';
-import type { FileInstance } from '../../models/file.ts';
+import type { FileInstance, FileLicense } from '../../models/file.ts';
 import File from '../../models/file.ts';
 import type { HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
 import ReportedError from '../../util/reported-error.ts';
@@ -15,8 +15,9 @@ type UploadFile = {
   fieldname?: string;
   size?: number;
   path?: string;
-  [key: string]: unknown;
 };
+
+type MetadataField = 'description' | 'creator' | 'source' | 'license' | 'language' | 'ownwork';
 
 /**
  * Metadata for file uploads. For single uploads, fields are used directly.
@@ -99,6 +100,9 @@ function apiUploadHandler(req: UploadRequest, res: UploadResponse) {
     if (!Array.isArray(req.files) || !req.files.length)
       return abortUpload([new Error('No files received.')]);
 
+    const { user } = req;
+    if (!user) return abortUpload([new Error('User must be signed in to upload files.')]);
+
     const validationErrors = validateAllMetadata(req.files, req.body ?? {});
     if (validationErrors.length) return abortUpload(validationErrors);
 
@@ -108,7 +112,7 @@ function apiUploadHandler(req: UploadRequest, res: UploadResponse) {
     };
 
     validateFiles(req.files)
-      .then(fileTypes => getFileRevs(req.files, fileTypes, req.user, ['upload', 'upload-via-api']))
+      .then(fileTypes => getFileRevs(req.files, fileTypes, user, ['upload', 'upload-via-api']))
       .then(fileRevs => addMetadata(req.files, fileRevs, req.body ?? {}))
       .then(fileRevs => completeUploads(fileRevs, req.app.locals.paths.uploadsDir))
       .then(persistRevisions)
@@ -168,16 +172,19 @@ function validateMetadata(file: UploadFile, data: UploadMetadata, { addSuffix = 
   const errors: Error[] = [],
     processedFields: string[] = [];
   // For multiple uploads, we use the filename as a suffix for each file
-  const field = (key: string) => (addSuffix ? `${key}-${file.originalname}` : key);
+  const field = <Key extends MetadataField>(key: Key) =>
+    addSuffix ? (`${key}-${file.originalname}` as const) : key;
   const ownWork = Boolean(data[field('ownwork')]);
 
   const required = ownWork
-    ? ['description', 'license', 'ownwork', 'language'].map(field)
-    : ['description', 'creator', 'source', 'license', 'language'].map(field);
+    ? (['description', 'license', 'ownwork', 'language'] as const).map(field)
+    : (['description', 'creator', 'source', 'license', 'language'] as const).map(field);
 
   // We ignore presence/content of these conflicting fields if they are "falsy",
   // otherwise we report an error
-  const conditionallyIgnored = ownWork ? ['creator', 'source'].map(field) : ['ownwork'].map(field);
+  const conditionallyIgnored = ownWork
+    ? (['creator', 'source'] as const).map(field)
+    : (['ownwork'] as const).map(field);
 
   errors.push(...checkRequired(data, required, conditionallyIgnored));
   processedFields.push(...required, ...conditionallyIgnored);
@@ -272,16 +279,18 @@ function addMetadataToFileRev(
   data: UploadMetadata,
   { addSuffix = false } = {}
 ) {
-  const field = (key: string) => (addSuffix ? `${key}-${file.originalname}` : key);
-  const addMlStr = (keys: string[], rev: FileInstance) => {
+  const field = <Key extends MetadataField>(key: Key) =>
+    addSuffix ? (`${key}-${file.originalname}` as const) : key;
+  const addMlStr = (keys: Array<'description' | 'creator' | 'source'>, rev: FileInstance) => {
     for (const key of keys)
       if (data[field(key)])
         rev[key] = {
-          [data[field('language')]]: escapeHTML(String(data[field(key)])),
+          [String(data[field('language')])]: escapeHTML(String(data[field(key)])),
         };
   };
   addMlStr(['description', 'creator', 'source'], fileRev);
-  fileRev.license = data[field('license')];
+  // Checked by validateMetadata() before the upload is processed
+  fileRev.license = data[field('license')] as FileLicense | undefined;
 }
 
 /**

@@ -7,6 +7,7 @@ import ModelRegistry from 'rev-dal/lib/model-registry';
 import type { DataAccessLayer, ModelConstructor } from 'rev-dal/lib/model-types';
 import { createTestHarness } from '../../bootstrap/dal.ts';
 import type { TeamModel } from '../../models/manifests/team.ts';
+import { getErrorMessage } from '../helpers/error-message.ts';
 import { logNotice, logOK } from '../helpers/test-helpers.ts';
 
 type ThingModel = typeof import('../../models/thing.ts').default;
@@ -195,7 +196,7 @@ class DALFixtureAVA {
       });
     } catch (error) {
       this.bootstrapError = error;
-      this.skipReason = error.message || 'Failed to initialize PostgreSQL harness';
+      this.skipReason = getErrorMessage(error) || 'Failed to initialize PostgreSQL harness';
       logNotice(`PostgreSQL connection unavailable for AVA tests: ${this.skipReason}`);
       return;
     }
@@ -318,7 +319,7 @@ class DALFixtureAVA {
     } catch (error) {
       console.warn(
         `Warning: Failed to truncate tables ${qualifiedTables.join(', ')}:`,
-        error.message
+        getErrorMessage(error)
       );
     }
   }
@@ -348,7 +349,7 @@ class DALFixtureAVA {
           }
         }
       } catch (error) {
-        if (!error.message.includes('already exists')) {
+        if (!getErrorMessage(error).includes('already exists')) {
           throw error;
         }
       }
@@ -367,7 +368,7 @@ class DALFixtureAVA {
       try {
         await this.dal.query(`DROP TABLE IF EXISTS ${fullTableName} CASCADE`);
       } catch (error) {
-        console.warn(`Warning: Failed to drop table ${fullTableName}:`, error.message);
+        console.warn(`Warning: Failed to drop table ${fullTableName}:`, getErrorMessage(error));
       }
     }
   }
@@ -455,7 +456,7 @@ class DALFixtureAVA {
       }
       return model;
     } catch (error) {
-      const notFound = /Model '.*' not found/.test(error?.message || '');
+      const notFound = /Model '.*' not found/.test(getErrorMessage(error));
       if (notFound) {
         return undefined;
       }

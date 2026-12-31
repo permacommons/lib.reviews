@@ -126,7 +126,7 @@ test.serial('User model: account without password is treated as locked', async t
   const result = await authenticatePromise;
   t.falsy(result.error, 'No error thrown');
   t.falsy(result.user, 'Authentication failed');
-  t.is(result.info.message, 'account locked', 'Correct locked account message');
+  t.is(result.info?.message, 'account locked', 'Correct locked account message');
 });
 
 test.serial('User model: invite link count increments atomically', async t => {

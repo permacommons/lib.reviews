@@ -7,11 +7,13 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["jquery"],
     "typeRoots": ["./types", "./node_modules/@types"],
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "strictFunctionTypes": true
   },
   "include": [
     "frontend/**/*.js",
     "frontend/**/*.ts",
-    "types/frontend/**/*.d.ts"
+    "types/frontend/**/*.d.ts",
+    "types/markdown-it-html5-media.d.ts"
   ]
 }

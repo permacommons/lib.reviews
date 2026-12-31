@@ -1,9 +1,12 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { MultilingualString } from 'rev-dal/lib/ml-string';
 import { initializeDAL, isInitialized } from '../bootstrap/dal.ts';
+import type { ReviewInstance } from '../models/manifests/review.ts';
+import type { ThingInstance } from '../models/manifests/thing.ts';
 import searchModule from '../search.ts';
 
-import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { type MockIndexedItem, mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
 import { clonePlainObject } from './helpers/type-guards.ts';
 
@@ -16,7 +19,7 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
 });
 
 // Mock search module to capture indexing calls
-let indexedItems = [];
+let indexedItems: MockIndexedItem[] = [];
 
 test.before(async () => {
   await bootstrapPromise;
@@ -41,12 +44,12 @@ test.serial('indexThing handles PostgreSQL JSONB metadata structure', async t =>
   const Thing = dalFixture.getThingModel();
 
   // Create test-specific arrays
-  const testIndexedThings = [];
-  const testIndexedReviews = [];
+  const testIndexedThings: ThingInstance[] = [];
+  const testIndexedReviews: ReviewInstance[] = [];
 
   // Create test-specific mock
   const search = {
-    indexThing(thing) {
+    indexThing(thing: ThingInstance) {
       // Skip indexing if this is an old or deleted revision (same logic as real function)
       if (thing._oldRevOf || thing._revDeleted) {
         return Promise.resolve();
@@ -55,7 +58,7 @@ test.serial('indexThing handles PostgreSQL JSONB metadata structure', async t =>
       testIndexedThings.push(thing);
       return Promise.resolve();
     },
-    indexReview(review) {
+    indexReview(review: ReviewInstance) {
       // Skip indexing if this is an old or deleted revision (same logic as real function)
       if (review._oldRevOf || review._revDeleted) {
         return Promise.resolve();
@@ -111,17 +114,17 @@ test.serial('indexThing handles PostgreSQL JSONB metadata structure', async t =>
   t.deepEqual(indexedThing.label, thing.label, 'Label should be preserved');
   t.deepEqual(indexedThing.aliases, thing.aliases, 'Aliases should be preserved');
   t.deepEqual(
-    indexedThing.metadata.description,
+    indexedThing.metadata?.description,
     thing.metadata.description,
     'Description should be extracted from metadata'
   );
   t.deepEqual(
-    indexedThing.metadata.subtitle,
+    indexedThing.metadata?.subtitle,
     thing.metadata.subtitle,
     'Subtitle should be extracted from metadata'
   );
   t.deepEqual(
-    indexedThing.metadata.authors,
+    indexedThing.metadata?.authors,
     thing.metadata.authors,
     'Authors should be extracted from metadata'
   );
@@ -178,12 +181,12 @@ test.serial('indexReview handles PostgreSQL JSONB structure', async t => {
   const Review: ReviewModel = dalFixture.getReviewModel();
 
   // Create test-specific arrays
-  const testIndexedThings = [];
-  const testIndexedReviews = [];
+  const testIndexedThings: ThingInstance[] = [];
+  const testIndexedReviews: ReviewInstance[] = [];
 
   // Create test-specific mock
   const search = {
-    indexThing(thing) {
+    indexThing(thing: ThingInstance) {
       // Skip indexing if this is an old or deleted revision (same logic as real function)
       if (thing._oldRevOf || thing._revDeleted) {
         return Promise.resolve();
@@ -192,7 +195,7 @@ test.serial('indexReview handles PostgreSQL JSONB structure', async t => {
       testIndexedThings.push(thing);
       return Promise.resolve();
     },
-    indexReview(review) {
+    indexReview(review: ReviewInstance) {
       // Skip indexing if this is an old or deleted revision (same logic as real function)
       if (review._oldRevOf || review._revDeleted) {
         return Promise.resolve();
@@ -317,12 +320,12 @@ test.serial('search indexing extracts multilingual content correctly', async t =
   const Thing = dalFixture.getThingModel();
 
   // Create test-specific arrays
-  const testIndexedThings = [];
-  const testIndexedReviews = [];
+  const testIndexedThings: ThingInstance[] = [];
+  const testIndexedReviews: ReviewInstance[] = [];
 
   // Create test-specific mock
   const search = {
-    indexThing(thing) {
+    indexThing(thing: ThingInstance) {
       // Skip indexing if this is an old or deleted revision (same logic as real function)
       if (thing._oldRevOf || thing._revDeleted) {
         return Promise.resolve();
@@ -331,7 +334,7 @@ test.serial('search indexing extracts multilingual content correctly', async t =
       testIndexedThings.push(thing);
       return Promise.resolve();
     },
-    indexReview(review) {
+    indexReview(review: ReviewInstance) {
       // Skip indexing if this is an old or deleted revision (same logic as real function)
       if (review._oldRevOf || review._revDeleted) {
         return Promise.resolve();
@@ -400,32 +403,24 @@ test.serial('search indexing extracts multilingual content correctly', async t =
 
   const indexedThing = testIndexedThings[0];
 
+  const label = indexedThing.label ?? {};
+  const description = (indexedThing.metadata?.description ?? {}) as MultilingualString;
+  const subtitle = (indexedThing.metadata?.subtitle ?? {}) as MultilingualString;
+
   // Check that all languages are preserved in each field
-  t.is(Object.keys(indexedThing.label).length, 4, 'Label should have all 4 languages');
-  t.is(
-    Object.keys(indexedThing.metadata.description).length,
-    4,
-    'Description should have all 4 languages'
-  );
-  t.is(
-    Object.keys(indexedThing.metadata.subtitle).length,
-    4,
-    'Subtitle should have all 4 languages'
-  );
+  t.is(Object.keys(label).length, 4, 'Label should have all 4 languages');
+  t.is(Object.keys(description).length, 4, 'Description should have all 4 languages');
+  t.is(Object.keys(subtitle).length, 4, 'Subtitle should have all 4 languages');
 
   // Check specific language content
-  t.is(indexedThing.label.en, 'Multilingual Book', 'English label should be correct');
-  t.is(indexedThing.label.de, 'Mehrsprachiges Buch', 'German label should be correct');
+  t.is(label.en, 'Multilingual Book', 'English label should be correct');
+  t.is(label.de, 'Mehrsprachiges Buch', 'German label should be correct');
   t.is(
-    indexedThing.metadata.description.fr,
+    description.fr,
     'Un livre disponible en plusieurs langues avec un contenu riche',
     'French description should be correct'
   );
-  t.is(
-    indexedThing.metadata.subtitle.es,
-    'Edición Internacional',
-    'Spanish subtitle should be correct'
-  );
+  t.is(subtitle.es, 'Edición Internacional', 'Spanish subtitle should be correct');
 });
 
 test.after.always(async () => {

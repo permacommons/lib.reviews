@@ -28,7 +28,7 @@ test('stores and retrieves flash messages on the session', t => {
   req.flash('pageErrors', 'second issue');
 
   t.deepEqual(
-    req.session.flash.pageErrors,
+    req.session.flash?.pageErrors,
     ['first issue', 'second issue'],
     'messages stored on the session'
   );

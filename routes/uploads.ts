@@ -16,7 +16,7 @@ import multer from 'multer';
 import is from 'type-is';
 import { type ZodIssue, z } from 'zod';
 import languages from '../locales/languages.ts';
-import type { FileInstance } from '../models/file.ts';
+import type { FileInstance, FileLicense } from '../models/file.ts';
 import File from '../models/file.ts';
 import type { ThingInstance } from '../models/manifests/thing.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
@@ -35,13 +35,12 @@ const unlink = promisify(fs.unlink);
 type UploadsRequest<Params extends Record<string, string> = Record<string, string>> =
   HandlerRequest<Params>;
 type UploadsResponse = HandlerResponse;
-type UploadedFile = {
+export type UploadedFile = {
   originalname: string;
   filename: string;
   mimetype?: string;
   path?: string;
   size?: number;
-  [key: string]: unknown;
 };
 
 // Uploading is a two step process. In the first step, the user simply posts the
@@ -56,12 +55,9 @@ type UploadedFile = {
 const stage1Router = Router();
 const stage2Router = Router();
 
-let fileTypeFromFileFn;
-async function detectFileType(filePath) {
-  if (!fileTypeFromFileFn) {
-    ({ fileTypeFromFile: fileTypeFromFileFn } = await import('file-type'));
-  }
-  return fileTypeFromFileFn(filePath);
+async function detectFileType(filePath: string) {
+  const { fileTypeFromFile } = await import('file-type');
+  return fileTypeFromFile(filePath);
 }
 
 const allowedTypes = [
@@ -270,7 +266,8 @@ stage2Router.post(
 function getFileFilter(req: UploadsRequest<{ id: string }>, res: UploadsResponse) {
   return (_req: UploadsRequest, file: UploadedFile, done: FileFilterCallback) => {
     const { fileTypeError, isPermitted } = checkMIMEType(file);
-    return done(fileTypeError as Error | null, isPermitted);
+    if (fileTypeError) return done(fileTypeError);
+    return done(null, isPermitted);
   };
 }
 
@@ -282,7 +279,7 @@ function getFileFilter(req: UploadsRequest<{ id: string }>, res: UploadsResponse
  * @returns Object indicating any validation error and whether the file is permitted
  */
 function checkMIMEType(file: UploadedFile): { fileTypeError: Error | null; isPermitted: boolean } {
-  if (!allowedTypes.includes(file.mimetype))
+  if (!file.mimetype || !allowedTypes.includes(file.mimetype))
     return {
       fileTypeError: new ReportedError({
         userMessage: 'unsupported file type',
@@ -471,7 +468,7 @@ async function validateFile(filePath: string, claimedType: string | undefined): 
 
   // Browser sometimes misreports media type for Ogg files. We don't throw an
   // error in this case, but return the correct type.
-  const allOgg = (...types) => types.every(type => /\/ogg$/.test(type));
+  const allOgg = (...types: string[]) => types.every(type => /\/ogg$/.test(type));
 
   if (!type)
     throw new ReportedError({
@@ -527,7 +524,7 @@ stage1Router.get(
 
     File.getStashedUpload(userID, req.params.name)
       .then(upload => {
-        if (!upload) return next();
+        if (!upload?.name) return next();
         res.sendFile(path.join(config.uploadTempDir, upload.name));
       })
       .catch(next);
@@ -710,7 +707,8 @@ async function processUploads(
       upload.creator = data.creator;
       upload.source = data.source;
     }
-    upload.license = data.license;
+    // Saving the upload rejects unknown licenses
+    upload.license = data.license as FileLicense;
     completeUploadPromises.push(completeUpload(upload, uploadsDir));
   });
 
@@ -775,7 +773,7 @@ async function completeUploads(
 function assignFilename(
   _req: UploadsRequest,
   file: UploadedFile,
-  done: (error: Error | null, filename?: string) => void
+  done: (error: Error | null, filename: string) => void
 ) {
   let p = path.parse(file.originalname);
   let name = `${p.name}-${Date.now()}${p.ext}`.replace(/[<>&"']/g, '');

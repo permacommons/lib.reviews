@@ -71,7 +71,7 @@ export default abstract class AbstractReportedError extends AbstractGenericError
   }
 
   /** Escapes interpolated values so UI layers can safely render the message. */
-  getEscapedUserMessageArray(): (string | undefined)[] {
+  getEscapedUserMessageArray(): [message: string | undefined, ...params: string[]] {
     return [this.userMessage, ...this.userMessageParams.map(param => escapeHTML(String(param)))];
   }
 }

@@ -140,7 +140,7 @@ const ENABLE_MARKDOWN_SELECTOR = '[data-enable-markdown]';
 
 $(ENABLE_MARKDOWN_SELECTOR).conditionalSwitcherClick(function enableMarkdown(
   this: HTMLElement,
-  event: JQuery.TriggeredEvent<HTMLElement>
+  event: JQuery.TriggeredEvent
 ) {
   const $rteContainer = $(this).parent().prev('.rte-container');
   const $textarea = $rteContainer.prev('textarea') as JQuery<HTMLTextAreaElement>;
@@ -226,7 +226,7 @@ $(togglePreferenceSelector).on('click', function (this: HTMLElement) {
 // Switch all RTEs on if this is the user's preference. The switcher controls
 // are already rendered server-side to be in RTE state.
 if (window.config.userPrefersRichTextEditor) {
-  $('textarea[data-markdown]').each(function (this: HTMLTextAreaElement) {
+  $<HTMLTextAreaElement>('textarea[data-markdown]').each(function (this: HTMLTextAreaElement) {
     const $textarea = $(this) as JQuery<HTMLTextAreaElement>;
     $textarea.hide();
     renderRTE($textarea);

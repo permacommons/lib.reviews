@@ -50,7 +50,10 @@ function checkExistence(this: HTMLInputElement) {
  * jQuery binds the current input element as `this` when the handler runs.
  */
 function checkIllegalCharacters(this: HTMLInputElement) {
-  const regex = new RegExp(window.config.illegalUsernameCharacters);
+  const { illegalUsernameCharacters } = window.config;
+  if (!illegalUsernameCharacters) return;
+
+  const regex = new RegExp(illegalUsernameCharacters);
   if (regex.test(this.value)) $('#username-characters-error').show();
   else $('#username-characters-error').hide();
 }

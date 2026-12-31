@@ -32,6 +32,7 @@ import {
   sendAccountRequestRejection,
   sendPasswordResetEmail,
 } from '../util/email.ts';
+import hasErrorName from '../util/has-error-name.ts';
 import actionHandler from './handlers/action-handler.ts';
 import signinRequiredRoute from './handlers/signin-required-route.ts';
 import forms from './helpers/forms.ts';
@@ -388,26 +389,29 @@ router.post('/signin', (req: ActionsRequest, res: ActionsResponse, next: Handler
     return res.redirect('/signin');
   }
 
-  passport.authenticate('local', (error, user, info) => {
-    if (error) {
-      debug.error({ req, error });
-      return res.redirect('/signin');
-    }
-    if (!user) {
-      if (info && info.message) {
-        req.flash('pageErrors', res.__(info.message));
-      }
-      return res.redirect('/signin');
-    }
-    req.login(user, error => {
+  passport.authenticate(
+    'local',
+    (error: unknown, user?: Express.User | false, info?: { message?: string }) => {
       if (error) {
         debug.error({ req, error });
         return res.redirect('/signin');
-      } else {
-        return returnToPath(req, res); // Success
       }
-    });
-  })(req, res, next);
+      if (!user) {
+        if (info && info.message) {
+          req.flash('pageErrors', res.__(info.message));
+        }
+        return res.redirect('/signin');
+      }
+      req.login(user, error => {
+        if (error) {
+          debug.error({ req, error });
+          return res.redirect('/signin');
+        } else {
+          return returnToPath(req, res); // Success
+        }
+      });
+    }
+  )(req, res, next);
 });
 
 const forgotPasswordSchema = z
@@ -712,7 +716,7 @@ router.get(
         return await sendRegistrationForm(req, res);
       }
     } catch (error) {
-      if (error.name === 'DocumentNotFound' || error.name === 'DocumentNotFoundError')
+      if (hasErrorName(error, 'DocumentNotFound', 'DocumentNotFoundError'))
         return render.permissionError(req, res, {
           titleKey: 'invite link invalid title',
           detailsKey: 'invite link invalid',
@@ -842,7 +846,7 @@ router.post(
       }
     } catch (error) {
       // Invite link lookup problem
-      if (error.name === 'DocumentNotFound' || error.name === 'DocumentNotFoundError')
+      if (hasErrorName(error, 'DocumentNotFound', 'DocumentNotFoundError'))
         return render.permissionError(req, res, {
           titleKey: 'invite link invalid title',
           detailsKey: 'invite link invalid',

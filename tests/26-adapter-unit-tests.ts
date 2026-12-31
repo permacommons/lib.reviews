@@ -115,7 +115,7 @@ test(`Adapters don't retrieve data from valid URLs that contain no data`, async 
           await tests[source].adapter.lookup(url);
         } catch (error) {
           // AVA chokes on the richer RequestError object, so throw a minimal error.
-          throw new Error(error && error.message ? error.message : String(error));
+          throw new Error(error instanceof Error && error.message ? error.message : String(error));
         }
         throw new Error(`Expected lookup failure for ${source} adapter URL ${url}`);
       });
@@ -238,7 +238,11 @@ async function lookupWithRetry({ t, source, url, attempts = 3 }) {
     try {
       return await adapter.lookup(url);
     } catch (error) {
-      const status = error && (error.statusCode || error.status);
+      const { statusCode, status: errorStatus } = error as {
+        statusCode?: number;
+        status?: number;
+      };
+      const status = statusCode || errorStatus || 0;
       const isTransientOverpass = source === 'openstreetmap' && status >= 500;
       if (isTransientOverpass && attempt < attempts) {
         await new Promise(resolve => setTimeout(resolve, attempt * 500));
@@ -248,7 +252,9 @@ async function lookupWithRetry({ t, source, url, attempts = 3 }) {
         t.log(`OpenStreetMap lookup failed with ${status}; treating as transient.`);
         return null;
       }
-      t.fail(`Lookup failed for ${source} adapter URL ${url}: ${error.message || error.name}`);
+      t.fail(
+        `Lookup failed for ${source} adapter URL ${url}: ${error instanceof Error ? error.message || error.name : String(error)}`
+      );
       return null;
     }
   }

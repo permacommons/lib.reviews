@@ -82,10 +82,10 @@ test.serial('resolveAndLoadThing redirects to canonical slug when mismatched', a
   );
 
   const req = createMockRequest({ originalUrl: '/legacy-slug?ref=1' });
-  let redirectedTo: string | null = null;
+  const redirects: string[] = [];
   const res = createMockResponse({
     onRedirect: url => {
-      redirectedTo = url;
+      redirects.push(url);
     },
   });
 
@@ -93,9 +93,9 @@ test.serial('resolveAndLoadThing redirects to canonical slug when mismatched', a
     name: 'RedirectedError',
   });
 
-  t.is(
-    redirectedTo,
-    '/canonical-slug?ref=1',
+  t.deepEqual(
+    redirects,
+    ['/canonical-slug?ref=1'],
     'Redirected to canonical slug with query string preserved'
   );
 });

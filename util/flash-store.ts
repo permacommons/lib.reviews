@@ -5,10 +5,10 @@ import type { Session, SessionData } from 'express-session';
 /** Storage map keyed by message type to an array of payloads. */
 type FlashBucket = Record<string, unknown[]>;
 
-type FlashSession = (Session & Partial<SessionData>) & { flash?: FlashBucket };
+type FlashSession = { flash?: FlashBucket };
 
 type FlashRequest = Request & {
-  session?: FlashSession;
+  session?: Session & Partial<SessionData>;
   flash?: (key: string, value?: unknown) => unknown[];
 };
 
@@ -42,12 +42,13 @@ export default function flashStore(req: FlashRequest, _res: Response, next: Next
       return messages;
     }
 
-    if (!session.flash) session.flash = Object.create(null);
+    if (!session.flash) session.flash = Object.create(null) as FlashBucket;
+    const store = session.flash;
 
-    if (!Array.isArray(session.flash[key])) session.flash[key] = [];
+    if (!Array.isArray(store[key])) store[key] = [];
 
-    session.flash[key].push(value);
-    return session.flash[key];
+    store[key].push(value);
+    return store[key];
   };
 
   req.flash = flashImpl as unknown as FlashRequest['flash'];

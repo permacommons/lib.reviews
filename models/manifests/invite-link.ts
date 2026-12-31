@@ -19,7 +19,10 @@ const inviteLinkManifest = {
       .uuid(4)
       .default(() => randomUUID()),
     createdBy: types.string().uuid(4).required(true),
-    createdOn: types.date().default(() => new Date()),
+    createdOn: types
+      .date()
+      .notNull()
+      .default(() => new Date()),
     usedBy: types.string().uuid(4),
     // Note: usedByUser relation is typed via intersection pattern on InviteLinkInstance
     url: types.virtual().default(function (this: InferInstance<typeof inviteLinkManifest>) {

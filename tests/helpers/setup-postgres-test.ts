@@ -1,6 +1,7 @@
 import type { TestFn } from 'ava';
 import type DALFixtureAVA from '../fixtures/dal-fixture-ava.ts';
 import { createDALFixtureAVA } from '../fixtures/dal-fixture-ava.ts';
+import { getErrorMessage } from './error-message.ts';
 
 type MaybeAsync<T> = T | (() => T | Promise<T>) | Promise<T>;
 
@@ -58,7 +59,7 @@ export function setupPostgresTest(
       });
     } catch (error) {
       dalFixture.bootstrapError = error;
-      dalFixture.skipReason = error?.message || 'Failed to initialize PostgreSQL harness';
+      dalFixture.skipReason = getErrorMessage(error) || 'Failed to initialize PostgreSQL harness';
       throw error;
     }
   })();

@@ -79,8 +79,10 @@ test('Changing to German returns German strings', async t => {
 });
 
 test.after.always(async t => {
-  if (t.context.agent && typeof t.context.agent.close === 'function') {
-    await new Promise(resolve => t.context.agent?.close(resolve));
+  const { agent } = t.context;
+  if (typeof agent?.close === 'function') {
+    const close = agent.close.bind(agent);
+    await new Promise(resolve => close(resolve));
   }
   t.context.agent = null;
   const { resetAppForTesting } = await loadAppModule();

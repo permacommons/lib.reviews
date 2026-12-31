@@ -31,7 +31,7 @@ export function uploadModal(
   // values
   $('#upload-modal-ownwork').click(resetMetadata);
 
-  $('#upload-modal-description').blur(trimInput as (this: HTMLTextAreaElement) => void);
+  $<HTMLTextAreaElement>('#upload-modal-description').blur(trimInput);
 
   // If the user clicks "Cancel" on page 2, we flip back to page 1, and we
   // de-select the radio buttons unless we have complete data from a previous

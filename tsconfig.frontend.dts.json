@@ -11,6 +11,7 @@
   },
   "include": [
     "frontend/**/*.ts",
-    "types/frontend/**/*.d.ts"
+    "types/frontend/**/*.d.ts",
+    "types/markdown-it-html5-media.d.ts"
   ]
 }

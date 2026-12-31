@@ -103,7 +103,7 @@ function setupOpenLibraryMocks() {
     .persist()
     .get(/\/works\/([^/]+)\.json/)
     .reply(uri => {
-      const id = uri.match(/\/works\/([^/.]+)\.json/)[1];
+      const id = uri.match(/\/works\/([^/.]+)\.json/)?.[1] ?? '';
       const payload = openLibraryWorksData[id];
       if (payload) return [200, payload];
       return [404, {}];
@@ -113,7 +113,7 @@ function setupOpenLibraryMocks() {
     .persist()
     .get(/\/books\/([^/]+)\.json/)
     .reply(uri => {
-      const id = uri.match(/\/books\/([^/.]+)\.json/)[1];
+      const id = uri.match(/\/books\/([^/.]+)\.json/)?.[1] ?? '';
       const payload = openLibraryBooksData[id];
       if (payload) return [200, payload];
       return [404, {}];

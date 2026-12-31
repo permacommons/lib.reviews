@@ -203,7 +203,7 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
       if (typeof this.sync !== 'object') {
         this.sync = {};
       }
-      (this.sync as SyncData)[field] = {
+      (this.sync as SyncData)[field as SyncField] = {
         active: true,
         source: adapterResult.sourceID,
         updated: new Date(),
@@ -287,7 +287,8 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
    * @returns The updated Thing instance
    */
   async updateActiveSyncs(userID?: string): Promise<ThingInstance> {
-    if (!this.urls || !this.urls.length) {
+    const { urls } = this;
+    if (!urls || !urls.length) {
       return this;
     }
 
@@ -307,7 +308,7 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
       const adapter = adapters.getAdapterForSource(source);
       if (!adapter) return;
 
-      const relevantURLs = this.urls!.filter(url => adapter.ask(url));
+      const relevantURLs = urls.filter(url => adapter.ask(url));
       allURLs.push(...relevantURLs);
 
       promises.push(
@@ -493,7 +494,7 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
    *
    * @param file - File object to add
    */
-  addFile(file: FileInstance) {
+  addFile(this: ThingInstance, file: FileInstance) {
     if (!Array.isArray(this.files)) {
       this.files = [];
     }
@@ -506,7 +507,7 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
    * @param language - Preferred language for slug generation
    * @returns The updated Thing instance
    */
-  async updateSlug(userID: string, language?: string): Promise<ThingInstance> {
+  async updateSlug(userID: string | undefined, language?: string): Promise<ThingInstance> {
     const originalLanguage = this.originalLanguage || 'en';
     const slugLanguage = language || originalLanguage;
 
@@ -567,7 +568,11 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
    * @param userID - Require that files were uploaded by this user when set
    * @returns The updated Thing instance
    */
-  async addFilesByIDsAndSave(fileIDs: string[], userID?: string): Promise<ThingInstance> {
+  async addFilesByIDsAndSave(
+    this: ThingInstance,
+    fileIDs: string[],
+    userID?: string
+  ): Promise<ThingInstance> {
     if (!Array.isArray(fileIDs) || fileIDs.length === 0) {
       return this;
     }
@@ -591,8 +596,8 @@ const thingInstanceMethods = defineInstanceMethods(thingManifest, {
       const Thing = this.constructor as ThingModel;
       await Thing.addManyRelated(
         'files',
-        this.id!,
-        validFiles.map(f => f.id!)
+        this.id,
+        validFiles.map(f => f.id)
       );
 
       // Update in-memory representation

@@ -67,14 +67,15 @@ const adaptersAPI = {
    */
   getFirstResultWithData(results: unknown[]): AdapterLookupResult | undefined {
     let firstResultWithData: AdapterLookupResult | undefined;
-    for (const adapterResult of results as any[]) {
+    for (const adapterResult of results) {
       if (
         adapterResult &&
         typeof adapterResult === 'object' &&
         'data' in adapterResult &&
         adapterResult.data &&
         typeof adapterResult.data === 'object' &&
-        (adapterResult.data as any).label
+        'label' in adapterResult.data &&
+        adapterResult.data.label
       ) {
         firstResultWithData = adapterResult as AdapterLookupResult;
         break;

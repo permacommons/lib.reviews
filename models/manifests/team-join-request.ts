@@ -11,7 +11,10 @@ const teamJoinRequestManifest = {
     id: types.string().uuid(4),
     teamID: types.string().uuid(4).required(true),
     userID: types.string().uuid(4).required(true),
-    status: types.string().default('pending'),
+    status: types
+      .string()
+      .enum(['pending', 'approved', 'rejected', 'withdrawn'] as const)
+      .default('pending'),
     requestDate: types.date(),
     requestMessage: types.string().max(500),
     rejectedBy: types.string().uuid(4),

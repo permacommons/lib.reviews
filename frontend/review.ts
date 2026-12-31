@@ -105,12 +105,12 @@ if (postRating) selectStar.apply($(`#star-button-${postRating}`)[0]);
 if (!editing) {
   initializeURLValidation();
   $(textFields).change(hideAbandonDraft);
-  $('#review-url').keyup(function (event) {
+  $<HTMLInputElement>('#review-url').keyup(function (event) {
     handleURLLookup.call(this, event, true); // Suppresses modal while typing
   });
-  $('#review-url').keyup(handleURLFixes);
-  $('#review-url').change(handleURLLookup);
-  $('#review-url').change(handleURLValidation);
+  $<HTMLInputElement>('#review-url').keyup(handleURLFixes);
+  $<HTMLInputElement>('#review-url').change(handleURLLookup);
+  $<HTMLInputElement>('#review-url').change(handleURLValidation);
   $('#dismiss-draft-notice').click(hideDraftNotice);
   $('#abandon-draft').click(emptyAllFormFields);
   $('#add-http').click(addHTTP);
@@ -133,7 +133,7 @@ if (!editing) {
   $('#review-via-database').conditionalSwitcherClick(activateReviewViaDatabase);
 
   // Wire up source selector dropdown for "review via database" workflow
-  $('#source-selector-dropdown').change(selectSource);
+  $<HTMLSelectElement>('#source-selector-dropdown').change(selectSource);
 
   // Bubbling interferes with autocomplete's window-level click listener
   $('#source-selector-dropdown').click(event => {
@@ -141,14 +141,14 @@ if (!editing) {
   });
 
   // Initialize search autocomplete for currently selected source
-  selectSource.apply($('#source-selector-dropdown')[0]);
+  selectSource.apply($<HTMLSelectElement>('#source-selector-dropdown')[0]);
 }
 
 // In case we're in preview mode and have a URL, make sure we fire the URL
 // validation/lookup handlers
 if ($('#preview-contents').length && $('#review-url').val()) {
-  handleURLLookup.apply($('#review-url')[0]);
-  handleURLValidation.apply($('#review-url')[0]);
+  handleURLLookup.apply($<HTMLInputElement>('#review-url')[0]);
+  handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
 }
 
 /**
@@ -169,8 +169,8 @@ function removeResolvedInfo(): void {
   clearResolvedInfo();
   $('#review-url').val('');
   // Trigger change-related event handlers
-  handleURLLookup.apply($('#review-url')[0]);
-  handleURLValidation.apply($('#review-url')[0]);
+  handleURLLookup.apply($<HTMLInputElement>('#review-url')[0]);
+  handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
   // Update saved data w/ empty URL
   if (sisyphus) sisyphus.saveAllData();
 
@@ -426,7 +426,7 @@ function updateURLAndReviewSubject(data: UpdateCallbackData): void {
 
   // Re-validate URL. There shouldn't be any problems with the new URL, so
   // this will mainly clear out old validation errors.
-  handleURLValidation.apply($('#review-url')[0]);
+  handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
 
   // If user has previously reviewed this, they need to choose to pick a
   // different subject or to edit their existing review
@@ -526,7 +526,9 @@ function processLoadedData(): void {
   let rating = Number($('#review-rating').val());
 
   // Trim just in case whitespace got persisted
-  $('input[data-auto-trim],textarea[data-auto-trim]').each(trimInput);
+  $<HTMLInputElement | HTMLTextAreaElement>('input[data-auto-trim],textarea[data-auto-trim]').each(
+    trimInput
+  );
 
   // Only show notice if we've actually recovered some data
   if (rating || $('#review-url').val() || $('#review-title').val() || $('#review-text').val()) {
@@ -539,8 +541,8 @@ function processLoadedData(): void {
 
   // Show URL issues if appropriate
   if ($('#review-url').length) {
-    handleURLLookup.apply($('#review-url')[0]);
-    handleURLValidation.apply($('#review-url')[0]);
+    handleURLLookup.apply($<HTMLInputElement>('#review-url')[0]);
+    handleURLValidation.apply($<HTMLInputElement>('#review-url')[0]);
   }
 }
 

@@ -13,6 +13,7 @@ import type { BlogPostData, BlogPostVirtual } from '../../models/manifests/blog-
 import type { TeamInstance } from '../../models/manifests/team.ts';
 // Internal dependencies
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';
+import { getLatestDate } from '../../util/date.ts';
 import frontendMessages from '../../util/frontend-messages.ts';
 import {
   flashEditConflict,
@@ -173,12 +174,10 @@ class BlogPostProvider extends AbstractBREADProvider {
         const blogPosts = result.blogPosts;
         const nextOffsetDate = result.offsetDate;
 
+        blogPosts.forEach(post => post.populateUserInfo(this.req.user));
+
         // For Atom feed -- most recently updated item among the selected posts
-        let updatedDate;
-        blogPosts.forEach(post => {
-          post.populateUserInfo(this.req.user);
-          if (!updatedDate || post._revDate > updatedDate) updatedDate = post._revDate;
-        });
+        const updatedDate = getLatestDate(blogPosts.map(post => post._revDate));
 
         let atomURLPrefix = `/team/${team.urlID}/blog/atom`;
         let atomURLTitleKey = 'atom feed of blog posts by team';
@@ -347,13 +346,13 @@ class BlogPostProvider extends AbstractBREADProvider {
         if (conflict) return showConflict(blogPost);
 
         blogPost
-          .newRevision(this.req.user, {
+          .newRevision(this.signedInUser, {
             tags: ['edit-via-form'],
           })
           .then(newRev => {
-            newRev.title[language] = formValues.title[language];
-            newRev.text[language] = formValues.text[language];
-            newRev.html[language] = formValues.html[language];
+            (newRev.title ??= {})[language] = formValues.title?.[language] ?? '';
+            (newRev.text ??= {})[language] = formValues.text?.[language] ?? '';
+            (newRev.html ??= {})[language] = formValues.html?.[language] ?? '';
             newRev
               .save()
               .then(() => {
@@ -412,7 +411,7 @@ class BlogPostProvider extends AbstractBREADProvider {
     // We're previewing or have basic problems with the submission -- back to form
     if (this.isPreview || this.req.flashHas?.('pageErrors')) return this.add_GET(team, postObj);
 
-    BlogPostModel.createFirstRevision(this.req.user, {
+    BlogPostModel.createFirstRevision(this.signedInUser, {
       tags: ['create-via-form'],
     })
       .then(rev => {

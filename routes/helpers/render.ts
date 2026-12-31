@@ -17,7 +17,7 @@ type JsConfig = {
   userID?: string | number;
   isTrusted: boolean;
   language?: string;
-  userPrefersRichTextEditor?: boolean;
+  userPrefersRichTextEditor?: boolean | null;
   messages: Record<string, unknown>;
 } & Record<string, unknown>;
 
@@ -77,15 +77,14 @@ const template = (
     (vars as ExtraVars).viteManifest = clientAssets.getManifest();
 
   const sortedLanguages = languages.getValidLanguagesSorted();
-  vars.languageNames = [];
-  sortedLanguages.forEach(lang => {
+  vars.languageNames = sortedLanguages.map(lang => {
     const langKey = lang as LocaleCode;
     const nameObj: TemplateLanguageName = {
       langKey,
       name: languages.getCompositeName(langKey, localeCode),
     };
     if (langKey === localeCode) nameObj.isCurrentLanguage = true;
-    vars.languageNames.push(nameObj);
+    return nameObj;
   });
 
   const currentLocale = localeCode;
