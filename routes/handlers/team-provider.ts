@@ -275,7 +275,6 @@ class TeamProvider extends AbstractBREADProvider {
     if (!team.userIsModerator) return this.renderPermissionError();
 
     const joinRequests: JoinRequestWithUser[] = team.joinRequests ?? [];
-    team.joinRequests = joinRequests;
 
     // We keep track of whether we've done any work, so we can show an
     // approrpriate message, and know whether we have to run saveAll()
@@ -295,9 +294,10 @@ class TeamProvider extends AbstractBREADProvider {
         let id = (key.match(/action-(.*)$/) || [])[1];
         debug.db(`Found action key: ${key}, extracted ID: ${id}, action: ${this.req.body[key]}`);
 
-        // Check if we do in fact have a join request that matches the action ID
-        const requestIndex = joinRequests.findIndex(request => request.id === id);
-        const requestObj = requestIndex === -1 ? undefined : joinRequests[requestIndex];
+        // The request may have been processed or withdrawn since the form was loaded
+        const requestObj = joinRequests.find(
+          request => request.id === id && request.status === 'pending'
+        );
 
         debug.db(`Match found: ${!!requestObj}`);
 
@@ -324,8 +324,6 @@ class TeamProvider extends AbstractBREADProvider {
                   : [];
                 if (requestObj.user) teamMembers.push(requestObj.user);
                 team.members = teamMembers;
-                // Remove from the array after accepting
-                joinRequests.splice(requestIndex, 1);
               });
               savePromises.push(savePromise);
               workToBeDone = true;
