@@ -630,6 +630,100 @@ const createTeamViaForm = async agent => {
   return response.headers.location as string;
 };
 
+const createTeamWithJoinRequests = async (moderator, statuses: string[]) => {
+  const team = await Team.createFirstRevision(moderator, { tags: ['create'] });
+  Object.assign(team, {
+    name: { en: 'Team with join requests' },
+    modApprovalToJoin: true,
+    originalLanguage: 'en',
+    createdBy: moderator.id,
+    createdOn: new Date(),
+    members: [moderator],
+    moderators: [moderator],
+  });
+
+  await team.saveAll();
+
+  const requests: Array<{ id: string; userID: string }> = [];
+  for (const status of statuses) {
+    const { actor } = await dalFixture.createTestUser('Team Joiner');
+    if (status === 'approved') team.members.push(actor);
+    const request = new TeamJoinRequest({
+      teamID: team.id,
+      userID: actor.id,
+      requestDate: new Date(),
+      status,
+    });
+    await request.save();
+    requests.push({ id: request.id, userID: actor.id });
+  }
+  await team.saveAll();
+  return { team, requests };
+};
+
+// Statuses and memberships, in the order of the given requests
+const getJoinRequestResults = async (team, requests: Array<{ id: string; userID: string }>) => {
+  const { members } = await Team.getWithData(team.id);
+  return Promise.all(
+    requests.map(async ({ id, userID }) => {
+      const { status } = await TeamJoinRequest.get(id);
+      return [status, members.some(member => member.id === userID)];
+    })
+  );
+};
+
+test.serial('Moderators can process several join requests at once', async t => {
+  const { agent, user } = await signInTrustedUser();
+  const { team, requests } = await createTeamWithJoinRequests(user, Array(5).fill('pending'));
+  const actions = ['accept', 'accept', 'reject', 'ignore', 'accept'];
+
+  expectRedirect(
+    await submitForm(
+      agent,
+      `/team/${team.id}/manage-requests`,
+      Object.fromEntries(requests.map(({ id }, index) => [`action-${id}`, actions[index]]))
+    )
+  );
+
+  t.deepEqual(await getJoinRequestResults(team, requests), [
+    ['approved', true],
+    ['approved', true],
+    ['rejected', false],
+    ['pending', false],
+    ['approved', true],
+  ]);
+});
+
+test.serial('Join requests that are no longer pending are left alone', async t => {
+  const { agent, user } = await signInTrustedUser();
+  const { team, requests } = await createTeamWithJoinRequests(user, [
+    'approved',
+    'approved',
+    'withdrawn',
+    'rejected',
+    'pending',
+  ]);
+  const actions = ['accept', 'reject', 'accept', 'accept', 'accept'];
+
+  // The form lists pending requests only, so the submission is that of a form
+  // opened before the other requests were processed or withdrawn
+  expectRedirect(
+    await submitForm(
+      agent,
+      `/team/${team.id}/manage-requests`,
+      Object.fromEntries(requests.map(({ id }, index) => [`action-${id}`, actions[index]]))
+    )
+  );
+
+  t.deepEqual(await getJoinRequestResults(team, requests), [
+    ['approved', true],
+    ['approved', true],
+    ['withdrawn', false],
+    ['rejected', false],
+    ['approved', true],
+  ]);
+});
+
 interface RevisionHistoryCase {
   name: string;
   successStatus: number;
