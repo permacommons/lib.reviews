@@ -36,6 +36,7 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
     'federation_posts',
     'federation_followers',
     'federation_actors',
+    'blog_posts',
     'reviews',
     'things',
     'teams',
@@ -171,6 +172,18 @@ const postReview = async (agent: Agent, url: string, teams: string[] = []): Prom
   });
   const page = await agent.get(required(response.headers.location, 'redirect')).expect(200);
   return required(page.text.match(/\/review\/([0-9a-f-]{36})\/edit/)?.[1], 'review ID');
+};
+
+const blogPostFields = (text: string) => ({
+  'post-title': 'Club news',
+  'post-text': text,
+  'post-language': 'en',
+  'post-action': 'publish',
+});
+
+const createBlogPost = async (agent: Agent, teamPage: string, text: string): Promise<string> => {
+  const response = await submit(agent, `${teamPage}/new/post`, blogPostFields(text));
+  return required(response.headers.location?.match(/\/post\/([0-9a-f-]{36})$/)?.[1], 'post ID');
 };
 
 const createTeam = async (agent: Agent, name: string) => {
@@ -334,6 +347,7 @@ test.serial('Followers receive new, edited and deleted reviews', async t => {
   const id = await postReview(agent, 'https://example.com/after');
   const note = (await (await waitForActivity(Create)).getObject()) as Note;
   t.is(received.length, 1, 'the review from before opting in is not sent');
+  t.is(note.updated, null, 'new content is not marked as edited');
   t.is(note.url?.toString(), `${siteURL}/review/${id}`);
   t.true(String(note.content).includes('★★★★☆ (4/5)'));
   t.true(String(note.content).includes('<p>A review.</p>'));
@@ -395,6 +409,58 @@ test.serial('Teams boost reviews by members who have opted in', async t => {
   const deletion = await waitForActivity(Delete);
   t.is(deletion.objectId?.href, `${siteURL}/ap/actors/${user.id}`);
   t.is(await service.store.countPosts(team.id), 0);
+});
+
+test.serial('Teams publish their own blog posts', async t => {
+  const { agent, user } = await register('Blogger');
+  const team = await createTeam(agent, 'Chess Club');
+  const oldPostID = await createBlogPost(agent, team.page, 'Old news.');
+  await setFederation(agent, team.page, 'enable');
+  await follow(team.id);
+  await submit(agent, `${team.page}/post/${oldPostID}/edit`, blogPostFields('Changed.'));
+
+  // The author has not opted in, which does not matter for blog posts
+  t.is(await FederationActor.find(user.id), null);
+  const id = await createBlogPost(agent, team.page, 'We meet on *Monday*.');
+  const create = await waitForActivity(Create);
+  const note = (await create.getObject()) as Note;
+  const noteURL = `${siteURL}/ap/posts/${id}`;
+  t.is(received.length, 1, 'the post from before opting in is not sent');
+  t.is(note.updated, null, 'new content is not marked as edited');
+  t.is(note.id?.href, noteURL);
+  t.is(create.actorId?.href, `${siteURL}/ap/actors/${team.id}`);
+  t.is(note.attributionId?.href, create.actorId?.href);
+  t.true(
+    String(note.content).startsWith(
+      '<p><strong>Club news</strong></p><p>By Blogger</p><p>We meet on Monday.</p>'
+    )
+  );
+
+  const get = (path: string) => supertest(app).get(path).set('Accept', 'application/activity+json');
+  t.is(JSON.parse((await get(`/ap/posts/${id}`).expect(200)).text).type, 'Note');
+  await get(`/ap/reviews/${id}`).expect(404);
+  await get(`/ap/posts/${oldPostID}`).expect(404);
+  const outbox = JSON.parse((await get(`/ap/actors/${team.id}/outbox`).expect(200)).text);
+  t.is(outbox.totalItems, 1);
+  t.true(JSON.stringify(outbox).includes(noteURL));
+  const permalink = `/team/${team.id}/post/${id}`;
+  t.is(note.url?.toString(), siteURL + permalink);
+  await supertest(app)
+    .get(`/ap/posts/${id}`)
+    .set('Accept', 'text/html')
+    .expect(302)
+    .expect('Location', permalink);
+  await supertest(app).get(permalink).redirects(1).expect(200);
+
+  await submit(agent, `${team.page}/post/${id}/edit`, blogPostFields('We meet on Tuesday.'));
+  const edited = (await (await waitForActivity(Update)).getObject()) as Note;
+  t.is(edited.id?.href, noteURL);
+  t.true(String(edited.content).includes('Tuesday'));
+  t.truthy(edited.updated);
+
+  await submit(agent, `${team.page}/post/${id}/delete`, { 'delete-action': 'delete' });
+  t.is((await waitForActivity(Delete)).objectId?.href, noteURL);
+  await waitFor(async () => (await service.store.countPosts(team.id)) === 0, 'post removal');
 });
 
 test.serial('Unfollowing is respected, and unsigned requests are rejected', async t => {

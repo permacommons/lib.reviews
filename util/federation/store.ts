@@ -7,15 +7,20 @@ export interface Follower {
   sharedInboxURI: string | null;
 }
 
+export type ContentType = 'review' | 'blog-post';
+
 export interface FederatedPost {
-  reviewID: string;
+  /** ID of the review or blog post */
+  contentID: string;
+  contentType: ContentType;
   actorID: string;
+  /** Type of the publishing or boosting account */
   kind: ActorKind;
   publishedAt: Date;
 }
 
-const POST_COLUMNS = `p.review_id AS "reviewID", p.actor_id AS "actorID", a.kind,
-  p.published_at AS "publishedAt"`;
+const POST_COLUMNS = `p.content_id AS "contentID", p.content_type AS "contentType",
+  p.actor_id AS "actorID", a.kind, p.published_at AS "publishedAt"`;
 
 /**
  * Persistence for the followers and published posts of federated accounts. Uses
@@ -50,8 +55,8 @@ export default class FederationStore {
     await this.rows(`DELETE FROM ${this.followers} WHERE actor_id = $1`, [id]);
     if (kind === 'user')
       await this.rows(
-        `DELETE FROM ${this.posts} WHERE review_id IN
-         (SELECT review_id FROM ${this.posts} WHERE actor_id = $1)`,
+        `DELETE FROM ${this.posts} WHERE content_id IN
+         (SELECT content_id FROM ${this.posts} WHERE actor_id = $1)`,
         [id]
       );
     else await this.rows(`DELETE FROM ${this.posts} WHERE actor_id = $1`, [id]);
@@ -96,33 +101,44 @@ export default class FederationStore {
   }
 
   /**
-   * Record that an account has published or boosted a review.
+   * Record that an account has published or boosted a review or blog post.
    *
-   * @param reviewID - ID of the review
-   * @param actorID - ID of the author or team
-   * @returns The new record, or null if the review was already recorded
+   * @param contentType - Type of content
+   * @param contentID - ID of the review or blog post
+   * @param actorID - ID of the publishing or boosting account
+   * @returns The new record, or null if the content was already recorded
    */
-  async addPost(reviewID: string, actorID: string): Promise<{ publishedAt: Date } | null> {
+  async addPost(
+    contentType: ContentType,
+    contentID: string,
+    actorID: string
+  ): Promise<{ publishedAt: Date } | null> {
     const [post] = await this.rows<{ publishedAt: Date }>(
-      `INSERT INTO ${this.posts} (review_id, actor_id) VALUES ($1, $2)
+      `INSERT INTO ${this.posts} (content_type, content_id, actor_id) VALUES ($1, $2, $3)
        ON CONFLICT DO NOTHING RETURNING published_at AS "publishedAt"`,
-      [reviewID, actorID]
+      [contentType, contentID, actorID]
     );
     return post ?? null;
   }
 
-  async removePost(reviewID: string, actorID: string): Promise<void> {
-    await this.rows(`DELETE FROM ${this.posts} WHERE review_id = $1 AND actor_id = $2`, [
-      reviewID,
+  async removePost(contentID: string, actorID: string): Promise<void> {
+    await this.rows(`DELETE FROM ${this.posts} WHERE content_id = $1 AND actor_id = $2`, [
+      contentID,
       actorID,
     ]);
   }
 
-  async getPostsForReview(reviewID: string): Promise<FederatedPost[]> {
+  /**
+   * List the accounts that have published or boosted a review or blog post.
+   *
+   * @param contentID - ID of the review or blog post
+   * @returns One record per account
+   */
+  async getPostsForContent(contentID: string): Promise<FederatedPost[]> {
     return this.rows<FederatedPost>(
       `SELECT ${POST_COLUMNS} FROM ${this.posts} p JOIN ${this.actors} a ON a.id = p.actor_id
-       WHERE p.review_id = $1`,
-      [reviewID]
+       WHERE p.content_id = $1`,
+      [contentID]
     );
   }
 
@@ -151,7 +167,7 @@ export default class FederationStore {
   async getBoostingTeams(userID: string): Promise<string[]> {
     const rows = await this.rows<{ id: string }>(
       `SELECT DISTINCT boost.actor_id AS id FROM ${this.posts} note
-       JOIN ${this.posts} boost ON boost.review_id = note.review_id
+       JOIN ${this.posts} boost ON boost.content_id = note.content_id
        WHERE note.actor_id = $1 AND boost.actor_id <> $1`,
       [userID]
     );

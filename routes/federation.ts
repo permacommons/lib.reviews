@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import isUUID from 'is-uuid';
+import BlogPost from '../models/blog-post.ts';
 import FederationActor, { type ActorKind } from '../models/federation-actor.ts';
 import User from '../models/user.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
@@ -75,6 +76,20 @@ router.get('/ap/reviews/:id', (req: HandlerRequest, res: HandlerResponse, next: 
   if (!req.accepts('html')) return next();
   res.redirect(`/review/${encodeURIComponent(req.params.id ?? '')}`);
 });
+
+router.get(
+  '/ap/posts/:id',
+  async (req: HandlerRequest, res: HandlerResponse, next: HandlerNext) => {
+    const { id = '' } = req.params;
+    if (!isUUID.v4(id) || !req.accepts('html')) return next();
+    try {
+      const blogPost = await BlogPost.getWithCreator(id);
+      return blogPost ? res.redirect(`/team/${blogPost.teamID}/post/${blogPost.id}`) : next();
+    } catch (error) {
+      return getResourceErrorHandler(req, res, next, 'post', id)(error);
+    }
+  }
+);
 
 router.get(
   '/ap/actors/:id',

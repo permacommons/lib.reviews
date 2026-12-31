@@ -1,7 +1,8 @@
 import test from 'ava';
 import { deriveHandle } from '../util/federation/handles.ts';
 import {
-  buildPostContent,
+  buildBlogPostContent,
+  buildReviewContent,
   excerpt,
   extractParagraphs,
   MAX_POST_LENGTH,
@@ -19,7 +20,7 @@ const options = {
 };
 
 test('Short reviews are included in full', t => {
-  const { text, html } = buildPostContent(options);
+  const { text, html } = buildReviewContent(options);
   t.is(
     text,
     `The Left Hand of Darkness ★★★★☆ (4/5)\n\nStill remarkable\n\nA short review.\n\n${options.url}`
@@ -39,7 +40,7 @@ test('Posts never exceed the maximum length', t => {
   ];
   for (const markdown of texts) {
     for (const long of [false, true]) {
-      const { text } = buildPostContent({
+      const { text } = buildReviewContent({
         ...options,
         markdown,
         ...(long ? { subject: 'Subject '.repeat(40), title: 'Title '.repeat(40) } : {}),
@@ -84,7 +85,7 @@ test('Formatting, media and quotations are reduced to the prose of the reviewer'
 });
 
 test('Post content is escaped', t => {
-  const { html } = buildPostContent({
+  const { html } = buildReviewContent({
     ...options,
     subject: '<b>Subject</b>',
     title: '<script>',
@@ -92,6 +93,33 @@ test('Post content is escaped', t => {
   });
   t.false(/<(b|script|img)/.test(html));
   t.true(html.includes('Use &lt;img onerror&gt; &amp; more'));
+});
+
+test('Blog posts credit their author and never exceed the maximum length', t => {
+  const blogPost = {
+    title: 'News <1>',
+    byline: 'By Jane & Co.',
+    markdown: 'We have news.',
+    language: 'en',
+    url: `https://lib.reviews/team/${ID}/post/${ID}`,
+  };
+  const { html } = buildBlogPostContent(blogPost);
+  t.true(
+    html.startsWith(
+      '<p><strong>News &lt;1&gt;</strong></p><p>By Jane &amp; Co.</p><p>We have news.</p><p><a '
+    )
+  );
+  t.true(buildBlogPostContent({ ...blogPost, byline: '' }).text.startsWith('News <1>\n\nWe have'));
+
+  const { text } = buildBlogPostContent({
+    ...blogPost,
+    title: 'Title '.repeat(40),
+    byline: `By ${'x'.repeat(200)}`,
+    markdown: 'One sentence follows another. '.repeat(60),
+  });
+  t.true(text.length <= MAX_POST_LENGTH, `${text.length} characters`);
+  t.true(text.includes('One sentence'));
+  t.true(text.endsWith(blogPost.url));
 });
 
 test('Handles are valid and keep users and teams apart', t => {
