@@ -1,28 +1,25 @@
-import type { LookupResult } from '../../types/frontend/adapters.js';
+import type { LookupResult, UpdateCallback } from '../../types/frontend/adapters.js';
 import $ from '../lib/jquery.js';
 import AbstractLookupAdapter from './abstract-lookup-adapter.js';
 
 interface OverpassElement {
   tags?: {
     name?: string;
-    [key: string]: any;
   };
-  [key: string]: any;
 }
 
 interface OverpassResponse {
   elements?: OverpassElement[];
-  [key: string]: any;
 }
 
 class OpenStreetMapLookupAdapter extends AbstractLookupAdapter {
-  constructor(updateCallback?: Function | null) {
+  constructor(updateCallback?: UpdateCallback | null) {
     super(updateCallback);
     this.sourceID = 'openstreetmap';
     this.supportedPattern = /^https:\/\/www.openstreetmap.org\/(node|way)\/(\d+)(?:#.*)?$/i;
   }
 
-  lookup(url: string): Promise<LookupResult> {
+  override lookup(url: string): Promise<LookupResult> {
     return new Promise((resolve, reject) => {
       const m = url.match(this.supportedPattern!);
       if (m === null)

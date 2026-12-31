@@ -549,7 +549,7 @@ function processTextFieldUpdate(
             return Thing.getWithData(thing.id).then(showConflict, next);
           req.flashError?.(error);
           const formValues = { [field]: text };
-          sendForm(req, res, thing, { [field]: true }, titleKey, formValues, submittedRevID);
+          return sendForm(req, res, thing, { [field]: true }, titleKey, formValues, submittedRevID);
         };
 
         maybeUpdateSlug
@@ -820,7 +820,7 @@ function processThingURLsUpdate(paramsObj: ThingURLsFormParams, next: HandlerNex
               return Thing.getWithData(thing.id).then(showConflict, next);
             // Problem with syncs
             req.flashError?.(error);
-            sendThingURLsForm({ req, res, titleKey, thing, formValues, revID });
+            return sendThingURLsForm({ req, res, titleKey, thing, formValues, revID });
           });
       });
     })

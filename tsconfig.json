@@ -13,6 +13,10 @@
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": false,
     "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
     "noEmit": true
   },
   "exclude": [

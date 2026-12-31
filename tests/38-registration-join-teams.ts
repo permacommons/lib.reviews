@@ -1,4 +1,4 @@
-import test, { type TestFn } from 'ava';
+import test from 'ava';
 import supertest from 'supertest';
 import { extractCSRF } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';

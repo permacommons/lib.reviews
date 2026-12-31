@@ -3,7 +3,7 @@ import type { ManifestBundle, ManifestInstance } from 'rev-dal/lib/create-model'
 import type { MultilingualString } from 'rev-dal/lib/ml-string';
 import { referenceModel } from 'rev-dal/lib/model-handle';
 import type { InferData, ModelManifest } from 'rev-dal/lib/model-manifest';
-import type { InstanceMethod, RevisionActor } from 'rev-dal/lib/model-types';
+import type { RevisionActor } from 'rev-dal/lib/model-types';
 import languages from '../../locales/languages.ts';
 import type { FileInstance } from './file.ts';
 import type { TeamInstance } from './team.ts';

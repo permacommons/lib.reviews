@@ -1,7 +1,6 @@
 import test from 'ava';
 
 type ThingModel = typeof import('../models/thing.ts').default;
-type ReviewModel = typeof import('../models/review.ts').default;
 
 import { randomUUID } from 'crypto';
 import type { ThingInstance } from '../models/manifests/thing.ts';
@@ -17,7 +16,6 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
 });
 
 let Thing: ThingModel;
-let _Review: ReviewModel;
 
 let searchQueries;
 let mockSearchResponse;
@@ -35,7 +33,6 @@ test.before(async () => {
   ]);
 
   Thing = dalFixture.getThingModel();
-  _Review = dalFixture.getReviewModel();
 });
 
 test.after.always(unmockSearch);
@@ -93,8 +90,6 @@ test.serial('suggestThing API maintains compatibility with existing interface', 
 });
 
 test.serial('search queries include new PostgreSQL fields', async t => {
-  const _search = searchModule;
-
   // Create test data with PostgreSQL structure
   const testUserId = randomUUID();
   const testUser = { id: testUserId, is_super_user: false, is_trusted: true };

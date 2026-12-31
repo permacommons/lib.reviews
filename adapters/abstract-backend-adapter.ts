@@ -56,11 +56,6 @@ export default abstract class AbstractBackendAdapter {
    */
   protected throttleMs: number = 0;
 
-  /**
-   * Timestamp of the last request made by this adapter instance
-   */
-  private lastRequestTime: number = 0;
-
   constructor() {
     if (new.target === AbstractBackendAdapter)
       throw new TypeError(
@@ -124,10 +119,7 @@ export default abstract class AbstractBackendAdapter {
    */
   async lookup(url: string): Promise<AdapterLookupResult> {
     // Chain this request after the previous one completes
-    const myTurn = this.throttlePromise.then(() => {
-      // Mark when this request actually starts
-      this.lastRequestTime = Date.now();
-    });
+    const myTurn = this.throttlePromise;
 
     // Update the throttle promise to include this request + delay
     this.throttlePromise = myTurn.then(async () => {

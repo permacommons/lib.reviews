@@ -1,5 +1,4 @@
 import { randomUUID } from 'crypto';
-import isUUID from 'is-uuid';
 
 import dal from 'rev-dal';
 import { defineInstanceMethods, defineModel, defineStaticMethods } from 'rev-dal/lib/create-model';

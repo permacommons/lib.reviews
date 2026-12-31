@@ -1,14 +1,15 @@
-/* global $, AC */
-
 import type { LookupResult, UpdateCallback } from '../../types/frontend/adapters.js';
-import type Autocomplete from '../lib/ac.js';
+import Autocomplete from '../lib/ac.js';
+import $ from '../lib/jquery.js';
 import { msg, repaintFocusedHelp } from '../libreviews.js';
-import AbstractAutocompleteAdapter from './abstract-autocomplete-adapter.js';
+import AbstractAutocompleteAdapter, {
+  type AdapterRow,
+  type AdapterWidget,
+} from './abstract-autocomplete-adapter.js';
 
 interface OpenLibraryEdition {
   title?: string;
   subtitle?: string;
-  [key: string]: any;
 }
 
 interface OpenLibrarySearchDoc {
@@ -17,21 +18,19 @@ interface OpenLibrarySearchDoc {
   author_name?: string[];
   publisher?: string[];
   publish_year?: number[];
-  [key: string]: any;
 }
 
 interface OpenLibrarySearchResult {
   docs?: OpenLibrarySearchDoc[];
-  [key: string]: any;
 }
 
-interface AutocompleteRow {
-  url: string;
-  label: string;
+interface AutocompleteRow extends AdapterRow {
   authors?: string[];
   publishers?: string[];
   years?: number[];
 }
+
+type OpenLibraryWidget = AdapterWidget<AutocompleteRow, OpenLibraryAutocompleteAdapter>;
 
 /**
  * Perform book metadata lookups on openlibrary.org. Like other frontend
@@ -40,7 +39,7 @@ interface AutocompleteRow {
  *
  * @extends AbstractAutocompleteAdapter
  */
-class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter {
+class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter<AutocompleteRow> {
   limit: number;
 
   /**
@@ -68,7 +67,7 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter {
    * @returns resolves to a {@link LookupResult} if successful, rejects with
    *  an error if not
    */
-  lookup(url: string): Promise<LookupResult> {
+  override lookup(url: string): Promise<LookupResult> {
     return new Promise((resolve, reject) => {
       const m = url.match(this.supportedPattern!);
       if (m === null)
@@ -169,22 +168,13 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter {
    *  {@link OpenLibraryAutocompleteAdapter#_requestHandler}
    * @returns the element to insert into the DOM for this row
    */
-  protected _renderRowHandler(
-    this: Autocomplete<AutocompleteRow>,
-    row: AutocompleteRow
-  ): HTMLElement {
+  protected override _renderRowHandler(this: OpenLibraryWidget, row: AutocompleteRow): HTMLElement {
     // Row-level CSS gets added by library
     const $el = $('<div>');
-    const AC = (window as any).AC;
     $('<span>')
       .addClass(this.getCSS('PRIMARY_SPAN'))
       .append(
-        $(
-          AC.createMatchTextEls(
-            this.value,
-            row[this.primaryTextKey as keyof AutocompleteRow] as string
-          )
-        )
+        $(Autocomplete.createMatchTextEls(this.value, this.getText(row, this.primaryTextKey)))
       )
       .appendTo($el);
 
@@ -235,13 +225,12 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter {
    *
    * @param query - the unescaped query string
    */
-  protected _requestHandler(this: Autocomplete<AutocompleteRow>, query: string): void {
+  protected override _requestHandler(this: OpenLibraryWidget, query: string): void {
     const time = Date.now();
 
     // Keep track of most recently fired query so we can ignore responses
     // coming in late
-    if ((this as any).latestQuery === undefined || (this as any).latestQuery < time)
-      (this as any).latestQuery = time;
+    if (this.latestQuery === undefined || this.latestQuery < time) this.latestQuery = time;
 
     this.results = [];
     query = query.trim();
@@ -297,7 +286,7 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter {
     let q = titleQuery + authorQuery;
     const queryObj = {
       q,
-      limit: (this.adapter as OpenLibraryAutocompleteAdapter).limit,
+      limit: this.adapter.limit,
       mode: 'everything',
     };
 
@@ -333,13 +322,13 @@ class OpenLibraryAutocompleteAdapter extends AbstractAutocompleteAdapter {
     Promise.all(queries)
       .then(results => {
         // Eliminate duplicate keys and merge results into a single array
-        const data = (this.adapter as OpenLibraryAutocompleteAdapter).mergeResults(results);
+        const data = this.adapter.mergeResults(results);
 
         // Rank any exact matches of the query string first (in-place sort)
-        (this.adapter as OpenLibraryAutocompleteAdapter).sortMatches(data.docs!, query);
+        this.adapter.sortMatches(data.docs!, query);
 
         // Don't update if a more recent query has superseded this one
-        if (time < (this as any).latestQuery) return;
+        if (this.latestQuery !== undefined && time < this.latestQuery) return;
 
         this.results = [];
 

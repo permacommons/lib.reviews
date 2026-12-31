@@ -1,27 +1,42 @@
-/* global $ */
-
 import type { UpdateCallback, UpdateCallbackData } from '../../types/frontend/adapters.js';
-import type Autocomplete from '../lib/ac.js';
+import Autocomplete from '../lib/ac.js';
+import $ from '../lib/jquery.js';
 import { msg } from '../libreviews.js';
 import AbstractLookupAdapter from './abstract-lookup-adapter.js';
 import NativeLookupAdapter from './native-lookup-adapter.js';
 
 const nativeLookupAdapter = new NativeLookupAdapter();
 
+/** Row properties passed to the main application when a row is selected. */
+export interface AdapterRow {
+  url: string;
+  label: string;
+  subtitle?: string;
+  description?: string;
+}
+
+/**
+ * Autocomplete widget as set up by an adapter. Adapter callbacks prefixed with
+ * `_` run with the widget as `this`.
+ */
+export type AdapterWidget<Row extends AdapterRow, Adapter> = Autocomplete<Row> & {
+  adapter: Adapter;
+  /** Show a "no results" text in the widget. */
+  renderNoResults(): void;
+};
+
 /**
  * Adapter that handles ordinary URL lookup (as specified in
- * AbstractLookupAdapter) and autocomplete searches. Autocomplete searches
- * rely on the [remote-ac package](https://www.npmjs.com/package/remote-ac)
- * written by Danqing Liu.
+ * AbstractLookupAdapter) and autocomplete searches. We communicate with the
+ * autocomplete widget using callbacks, prefixed with `_`, which are bound to it.
  *
- * The autocomplete class (`AC` global) must exist before this code is run.
- * We communicate with the widget using callbacks, prefixed with `_`,
- * which are bound to it.
- *
+ * @typeParam Row - Row data obtained by the request handler
  * @abstract
  * @extends AbstractLookupAdapter
  */
-export default abstract class AbstractAutocompleteAdapter extends AbstractLookupAdapter {
+export default abstract class AbstractAutocompleteAdapter<
+  Row extends AdapterRow,
+> extends AbstractLookupAdapter {
   searchBoxSelector: string;
 
   /**
@@ -52,10 +67,10 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
   acSecondaryTextKey: string = 'description';
 
   /**
-   * After {@link AbstractAutocompleteAdapter#setupAutocomplete} is run,
+   * After {@link setupAutocomplete} is run,
    * holds a reference to the autocomplete widget used by this instance.
    */
-  ac?: Autocomplete<any>;
+  ac?: AdapterWidget<Row, this>;
 
   /**
    * Callback for fetching row data.
@@ -64,7 +79,7 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
    * @param query - The characters entered by the user
    * @param offset - Optional offset for pagination
    */
-  protected _requestHandler?(this: Autocomplete<any>, query: string, offset?: number): void;
+  protected _requestHandler?(this: AdapterWidget<Row, this>, query: string, offset?: number): void;
 
   /**
    * Callback for rendering a row within the autocomplete widget, overriding
@@ -73,7 +88,7 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
    * @abstract
    * @param row - The row object to render
    */
-  protected _renderRowHandler?(this: Autocomplete<any>, row: any): HTMLElement;
+  protected _renderRowHandler?(this: AdapterWidget<Row, this>, row: Row): HTMLElement;
 
   /**
    * @param updateCallback - Callback to run after a row has been
@@ -81,7 +96,7 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
    * @param searchBoxSelector - jQuery selector for input we're adding
    *  the autocomplete widget to.
    */
-  constructor(updateCallback: UpdateCallback | Function | null, searchBoxSelector: string) {
+  constructor(updateCallback: UpdateCallback | null, searchBoxSelector: string) {
     super(updateCallback);
 
     if (this.constructor.name === AbstractAutocompleteAdapter.name)
@@ -98,23 +113,23 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
    * `super.setupAutocomplete()` first.
    */
   setupAutocomplete(): void {
-    const AC = (window as any).AC;
-    const ac = new AC($(this.searchBoxSelector)[0]);
+    const widget = new Autocomplete<Row>($<HTMLInputElement>(this.searchBoxSelector)[0]);
+    const ac: AdapterWidget<Row, this> = Object.assign(widget, {
+      adapter: this,
+      // Custom function for showing "No results" text
+      renderNoResults: this._renderNoResultsHandler.bind(widget),
+    });
     ac.primaryTextKey = this.acPrimaryTextKey;
     ac.secondaryTextKey = this.acSecondaryTextKey;
     ac.delay = this.acDelay;
     ac.cssPrefix = this.acCSSPrefix;
-    ac.adapter = this;
 
     // Register standard callbacks
-    if (this._requestHandler) ac.requestFn = (this._requestHandler as any).bind(ac);
+    if (this._requestHandler) ac.requestFn = this._requestHandler.bind(ac);
 
-    if (this._selectRowHandler) ac.triggerFn = (this._selectRowHandler as any).bind(ac);
+    ac.triggerFn = this._selectRowHandler.bind(ac);
 
-    if (this._renderRowHandler) ac.rowFn = (this._renderRowHandler as any).bind(ac);
-
-    // Custom function for showing "No results" text
-    ac.renderNoResults = this._renderNoResultsHandler.bind(ac);
+    if (this._renderRowHandler) ac.rowFn = this._renderRowHandler.bind(ac);
 
     this.ac = ac;
   }
@@ -166,7 +181,8 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
    * @param event - the click or keyboard event which triggered this row selection.
    */
   protected _selectRowHandler(
-    row: { url?: string; label?: string; subtitle?: string; description?: string },
+    this: AdapterWidget<Row, AbstractAutocompleteAdapter<Row>>,
+    row: Row,
     event: Event
   ): void {
     event.preventDefault();
@@ -180,7 +196,7 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
       if (row.description) data.description = row.description;
 
       // Let the application perform appropriate updates based on this data
-      (this as any).adapter.updateCallback(data);
+      this.adapter.updateCallback?.(data);
 
       // Check if we have local record and if so, replace lookup results
       nativeLookupAdapter
@@ -188,7 +204,7 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
         .then(result => {
           if (result && result.data) {
             const updatedData: UpdateCallbackData = { ...result.data, url };
-            (this as any).adapter.updateCallback(updatedData);
+            this.adapter.updateCallback?.(updatedData);
           }
         })
         .catch(() => {
@@ -200,8 +216,10 @@ export default abstract class AbstractAutocompleteAdapter extends AbstractLookup
   /**
    * Render "No search results" text row at the bottom with default styles.
    */
-  protected _renderNoResultsHandler(this: Autocomplete<any>): void {
-    const $wrapper = $((this as any).rowWrapperEl);
+  protected _renderNoResultsHandler(this: Autocomplete<Row>): void {
+    if (!this.rowWrapperEl) return;
+
+    const $wrapper = $(this.rowWrapperEl);
     const $noResults = $(
       '<div class="ac-adapter-no-results">' + msg('no search results') + '</div>'
     );

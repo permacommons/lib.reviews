@@ -8,7 +8,6 @@ import debug from '../util/debug.ts';
 import { referenceAccountRequest } from './manifests/account-request.ts';
 import inviteLinkManifest, {
   type InviteLinkInstance,
-  type InviteLinkInstanceMethods,
   type InviteLinkModel,
   type InviteLinkStaticMethods,
 } from './manifests/invite-link.ts';

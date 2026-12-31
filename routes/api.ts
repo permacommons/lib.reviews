@@ -3,7 +3,7 @@ import languages from '../locales/languages.ts';
 import { type ThingModel } from '../models/manifests/thing.ts';
 import Thing from '../models/thing.ts';
 import User from '../models/user.ts';
-import search, { type SuggestThingResponse } from '../search.ts';
+import search from '../search.ts';
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../types/http/handlers.ts';
 import urlUtils from '../util/url-utils.ts';
 import actionHandler from './handlers/action-handler.ts';

@@ -3,8 +3,6 @@
  * under `frontend/adapters/`.
  */
 
-import type { MLString } from '../../frontend/libreviews';
-
 /**
  * Thing data structure returned by the native lookup adapter when the
  * backend provides review subject metadata
@@ -60,7 +58,7 @@ export type UpdateCallback = (data: UpdateCallbackData) => void;
 export interface ILookupAdapter {
   sourceID?: string;
   supportedPattern?: RegExp;
-  updateCallback?: UpdateCallback | Function | null;
+  updateCallback?: UpdateCallback | null;
 
   ask(url: string): boolean;
   lookup(url: string): Promise<LookupResult>;

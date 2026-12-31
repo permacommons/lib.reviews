@@ -3,7 +3,6 @@ import { resolve as resolveURL } from 'node:url';
 import config from 'config';
 import i18n from 'i18n';
 import languages from '../../locales/languages.ts';
-import type { ReviewFeedResult } from '../../models/manifests/review.ts';
 import Review from '../../models/review.ts';
 // Internal dependencies
 import type { HandlerNext, HandlerRequest, HandlerResponse } from '../../types/http/handlers.ts';

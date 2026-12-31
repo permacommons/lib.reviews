@@ -5,12 +5,12 @@ import { resolveString, validateURL } from '../libreviews.js';
 import AbstractLookupAdapter from './abstract-lookup-adapter.js';
 
 class NativeLookupAdapter extends AbstractLookupAdapter {
-  ask(url: string): boolean {
+  override ask(url: string): boolean {
     // Any valid URL can be looked up natively
     return validateURL(url);
   }
 
-  lookup(url: string): Promise<LookupResult> {
+  override lookup(url: string): Promise<LookupResult> {
     return new Promise((resolve, reject) => {
       $.get('/api/thing', { url, userID: window.config.userID })
         .then(data => {

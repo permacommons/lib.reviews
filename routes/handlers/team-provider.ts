@@ -197,7 +197,7 @@ class TeamProvider extends AbstractBREADProvider {
     this.messageKeyPrefix = 'team';
   }
 
-  browse_GET(): void {
+  override browse_GET(): void {
     Team.filterWhere({})
       .run()
       .then(teams => {
@@ -351,7 +351,7 @@ class TeamProvider extends AbstractBREADProvider {
   }
 
   // For incomplete submissions, pass formValues so form can be pre-populated.
-  add_GET(formValues?: TeamFormValues): void {
+  override add_GET(formValues?: TeamFormValues): void {
     let pageErrors = this.req.flash('pageErrors');
     this.renderTemplate(
       'team-form',
@@ -369,7 +369,7 @@ class TeamProvider extends AbstractBREADProvider {
     );
   }
 
-  loadData(): Promise<TeamInstance> {
+  override loadData(): Promise<TeamInstance> {
     return slugs.resolveAndLoadTeam(this.req, this.res, this.requiredID);
   }
 
@@ -397,12 +397,12 @@ class TeamProvider extends AbstractBREADProvider {
   }
 
   // Also re-renders the form from edit_POST, which sets revID itself
-  edit_GET(team: TeamInstance | TeamFormValues): void {
+  override edit_GET(team: TeamInstance | TeamFormValues): void {
     if (this.method === 'GET') this.revID = (team as TeamInstance)._revID;
     this.add_GET(team as TeamFormValues);
   }
 
-  async read_GET(team: TeamInstance): Promise<void> {
+  override async read_GET(team: TeamInstance): Promise<void> {
     team.populateUserInfo(this.req.user);
     const reviews = Array.isArray(team.reviews) ? team.reviews : [];
     team.reviews = reviews;
@@ -575,7 +575,7 @@ class TeamProvider extends AbstractBREADProvider {
     }
   }
 
-  async edit_POST(team: TeamInstance): Promise<void> {
+  override async edit_POST(team: TeamInstance): Promise<void> {
     const formKey = 'edit-team';
     const languageValue = this.req.body?.['team-language'];
     const language: string =
@@ -670,7 +670,7 @@ class TeamProvider extends AbstractBREADProvider {
                 // Another save landed between the conflict check and this one
                 if (error instanceof RevisionConflictError)
                   return Team.get(team.id).then(showConflict, this.next);
-                this.getResourceErrorHandler('team', String(this.id))(error);
+                return this.getResourceErrorHandler('team', String(this.id))(error);
               });
           })
           // Slug update failed
@@ -687,7 +687,7 @@ class TeamProvider extends AbstractBREADProvider {
       .catch(this.next); // Creating new revision failed
   }
 
-  add_POST(): void {
+  override add_POST(): void {
     const formKey = 'new-team';
     const languageValue = this.req.body?.['team-language'];
     const language: string = typeof languageValue === 'string' ? languageValue : 'en';
@@ -764,7 +764,7 @@ class TeamProvider extends AbstractBREADProvider {
       .catch(this.next);
   }
 
-  delete_GET(team: TeamInstance): void {
+  override delete_GET(team: TeamInstance): void {
     let pageErrors = this.req.flash('pageErrors');
     this.renderTemplate('team', {
       team,
@@ -775,7 +775,7 @@ class TeamProvider extends AbstractBREADProvider {
     });
   }
 
-  delete_POST(team: TeamInstance): void {
+  override delete_POST(team: TeamInstance): void {
     team
       .deleteAllRevisions(this.req.user, {
         tags: ['delete-via-form'],

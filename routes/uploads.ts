@@ -26,7 +26,7 @@ import ReportedError from '../util/reported-error.ts';
 import getResourceErrorHandler from './handlers/resource-error-handler.ts';
 import render from './helpers/render.ts';
 import slugs from './helpers/slugs.ts';
-import { flashZodIssues, formatZodIssueMessage } from './helpers/zod-flash.ts';
+import { formatZodIssueMessage } from './helpers/zod-flash.ts';
 import { coerceString, requiredTrimmedString } from './helpers/zod-forms.ts';
 
 const readFile = promisify(fs.readFile);

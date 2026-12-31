@@ -1,5 +1,4 @@
 import test from 'ava';
-import { randomUUID } from 'crypto';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
 
