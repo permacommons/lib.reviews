@@ -3,14 +3,15 @@ import config from 'config';
 import { randomUUID } from 'crypto';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { PasswordResetTokenModel, UserModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'password_reset',
   cleanupTables: ['password_reset_tokens', 'users', 'user_metas'],
 });
 
-let User;
-let PasswordResetToken;
+let User: UserModel;
+let PasswordResetToken: PasswordResetTokenModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -67,8 +68,8 @@ test.serial('PasswordResetToken.findByID retrieves token by UUID', async t => {
   const found = await PasswordResetToken.findByID(token.id);
 
   t.truthy(found, 'Token found by ID');
-  t.is(found.id, token.id, 'Retrieved token matches created token');
-  t.is(found.email, email, 'Sensitive data (email) included');
+  t.is(found?.id, token.id, 'Retrieved token matches created token');
+  t.is(found?.email, email, 'Sensitive data (email) included');
 });
 
 test.serial('PasswordResetToken.findByID returns null for invalid input', async t => {
@@ -129,7 +130,7 @@ test.serial('PasswordResetToken.markAsUsed sets usedAt timestamp', async t => {
   t.truthy(token.usedAt, 'Token has usedAt after marking');
 
   const retrieved = await PasswordResetToken.findByID(token.id);
-  t.truthy(retrieved.usedAt, 'usedAt persisted to database');
+  t.truthy(retrieved?.usedAt, 'usedAt persisted to database');
 });
 
 test.serial('PasswordResetToken.getUser retrieves associated user', async t => {
@@ -145,8 +146,8 @@ test.serial('PasswordResetToken.getUser retrieves associated user', async t => {
   const retrievedUser = await token.getUser();
 
   t.truthy(retrievedUser, 'User retrieved from token');
-  t.is(retrievedUser.id, user.id, 'Retrieved user matches original');
-  t.is(retrievedUser.displayName, uniqueName, 'User data is correct');
+  t.is(retrievedUser?.id, user.id, 'Retrieved user matches original');
+  t.is(retrievedUser?.displayName, uniqueName, 'User data is correct');
 });
 
 test.serial('PasswordResetToken.invalidateAllForUser marks all tokens as used', async t => {
@@ -173,12 +174,12 @@ test.serial('PasswordResetToken.invalidateAllForUser marks all tokens as used', 
   const retrieved2 = await PasswordResetToken.findByID(token2.id);
   const retrieved3 = await PasswordResetToken.findByID(token3.id);
 
-  t.false(retrieved1.isValid(), 'Token 1 invalidated');
-  t.false(retrieved2.isValid(), 'Token 2 invalidated');
-  t.false(retrieved3.isValid(), 'Token 3 invalidated');
-  t.truthy(retrieved1.usedAt, 'Token 1 has usedAt');
-  t.truthy(retrieved2.usedAt, 'Token 2 has usedAt');
-  t.truthy(retrieved3.usedAt, 'Token 3 has usedAt');
+  t.false(retrieved1?.isValid(), 'Token 1 invalidated');
+  t.false(retrieved2?.isValid(), 'Token 2 invalidated');
+  t.false(retrieved3?.isValid(), 'Token 3 invalidated');
+  t.truthy(retrieved1?.usedAt, 'Token 1 has usedAt');
+  t.truthy(retrieved2?.usedAt, 'Token 2 has usedAt');
+  t.truthy(retrieved3?.usedAt, 'Token 3 has usedAt');
 });
 
 test.serial('PasswordResetToken.hasRecentRequest detects cooldown period', async t => {
@@ -268,8 +269,8 @@ test.serial('PasswordResetToken handles multiple users with same email', async t
   const retrievedUser1 = await token1.getUser();
   const retrievedUser2 = await token2.getUser();
 
-  t.is(retrievedUser1.id, user1.id, 'Token 1 retrieves correct user');
-  t.is(retrievedUser2.id, user2.id, 'Token 2 retrieves correct user');
+  t.is(retrievedUser1?.id, user1.id, 'Token 1 retrieves correct user');
+  t.is(retrievedUser2?.id, user2.id, 'Token 2 retrieves correct user');
 });
 
 test.serial('User.setPassword and password reset flow integration', async t => {

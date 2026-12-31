@@ -3,6 +3,8 @@ import { randomUUID } from 'crypto';
 import type { AdapterLookupResult } from '../adapters/abstract-backend-adapter.ts';
 import { ensureUserExists } from './helpers/dal-helpers-ava.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { readPath } from './helpers/read-path.ts';
+import type { ThingModel } from './types/models.ts';
 
 // Ensure the search mock is registered before the DAL bootstrap loads models.
 mockSearch();
@@ -14,8 +16,9 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   cleanupTables: ['things', 'users'],
 });
 
-let Thing;
-let adapters, WikidataBackendAdapter;
+let Thing: ThingModel;
+let adapters: typeof import('../adapters/adapters.ts').default;
+let WikidataBackendAdapter: typeof import('../adapters/wikidata-backend-adapter.ts').default;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -44,7 +47,7 @@ test.serial('adapter initialization and basic functionality', async t => {
   // Test adapter lookup by source
   const wikidataAdapter = adapters.getAdapterForSource('wikidata');
   t.truthy(wikidataAdapter, 'Should find Wikidata adapter');
-  t.is(wikidataAdapter.sourceID, 'wikidata', 'Should have correct source ID');
+  t.is(wikidataAdapter?.getSourceID(), 'wikidata', 'Should have correct source ID');
 });
 
 test.serial('Thing model initializeFieldsFromAdapter with metadata grouping', async t => {
@@ -77,17 +80,21 @@ test.serial('Thing model initializeFieldsFromAdapter with metadata grouping', as
   // Verify description is in metadata
   t.truthy(thing.metadata, 'Metadata should be created');
   t.deepEqual(
-    thing.metadata.description,
+    thing.metadata?.description,
     { en: 'Test description from adapter' },
     'Description should be in metadata'
   );
 
   // Verify sync settings are created
   t.truthy(thing.sync, 'Sync should be created');
-  t.truthy(thing.sync.label, 'Label sync should be set');
-  t.truthy(thing.sync.description, 'Description sync should be set');
-  t.is(thing.sync.label.source, 'wikidata', 'Label sync source should be wikidata');
-  t.is(thing.sync.description.source, 'wikidata', 'Description sync source should be wikidata');
+  t.truthy(thing.sync?.label, 'Label sync should be set');
+  t.truthy(thing.sync?.description, 'Description sync should be set');
+  t.is(readPath(thing.sync, 'label.source'), 'wikidata', 'Label sync source should be wikidata');
+  t.is(
+    readPath(thing.sync, 'description.source'),
+    'wikidata',
+    'Description sync source should be wikidata'
+  );
 });
 
 test.serial('Thing model setURLs functionality', async t => {
@@ -114,12 +121,16 @@ test.serial('Thing model setURLs functionality', async t => {
   t.truthy(thing.sync, 'Sync should be created');
 
   // Wikidata adapter supports label and description
-  t.truthy(thing.sync.label, 'Label sync should be configured');
-  t.truthy(thing.sync.description, 'Description sync should be configured');
-  t.is(thing.sync.label.active, true, 'Label sync should be active');
-  t.is(thing.sync.description.active, true, 'Description sync should be active');
-  t.is(thing.sync.label.source, 'wikidata', 'Label sync source should be wikidata');
-  t.is(thing.sync.description.source, 'wikidata', 'Description sync source should be wikidata');
+  t.truthy(thing.sync?.label, 'Label sync should be configured');
+  t.truthy(thing.sync?.description, 'Description sync should be configured');
+  t.is(readPath(thing.sync, 'label.active'), true, 'Label sync should be active');
+  t.is(readPath(thing.sync, 'description.active'), true, 'Description sync should be active');
+  t.is(readPath(thing.sync, 'label.source'), 'wikidata', 'Label sync source should be wikidata');
+  t.is(
+    readPath(thing.sync, 'description.source'),
+    'wikidata',
+    'Description sync source should be wikidata'
+  );
 });
 
 test.serial('Thing model updateActiveSyncs with metadata handling', async t => {
@@ -157,13 +168,16 @@ test.serial('Thing model updateActiveSyncs with metadata handling', async t => {
     // Verify description was updated in metadata
     t.truthy(updatedThing.metadata, 'Metadata should be created');
     t.deepEqual(
-      updatedThing.metadata.description,
+      updatedThing.metadata?.description,
       { en: 'Mocked description from Wikidata' },
       'Description should be updated in metadata'
     );
 
     // Verify sync timestamp was updated
-    t.truthy(updatedThing.sync.description.updated, 'Sync timestamp should be updated');
+    t.truthy(
+      readPath(updatedThing.sync, 'description.updated'),
+      'Sync timestamp should be updated'
+    );
   } finally {
     // Restore original lookup method
     WikidataBackendAdapter.prototype.lookup = originalLookup;

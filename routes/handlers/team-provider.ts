@@ -4,10 +4,7 @@ import config from 'config';
 import escapeHTML from 'escape-html';
 import i18n from 'i18n';
 import { RevisionConflictError } from 'rev-dal/lib/errors';
-import mlString, {
-  type MultilingualRichText,
-  type MultilingualString,
-} from 'rev-dal/lib/ml-string';
+import mlString, { type MultilingualString } from 'rev-dal/lib/ml-string';
 import { z } from 'zod';
 import BlogPost from '../../models/blog-post.ts';
 import type { TeamInstance as TeamManifestInstance } from '../../models/manifests/team.ts';
@@ -140,8 +137,8 @@ const extractTeamFormValues = (
 const selectEditedTeamValues = (team: TeamInstance, language: string) => [
   team.name?.[language],
   team.motto?.[language],
-  (team.description as MultilingualRichText | null | undefined)?.text?.[language],
-  (team.rules as MultilingualRichText | null | undefined)?.text?.[language],
+  team.description?.text?.[language],
+  team.rules?.text?.[language],
   // Unchecked boxes may be stored as false or null
   Boolean(team.onlyModsCanBlog),
   Boolean(team.modApprovalToJoin),

@@ -5,13 +5,11 @@ import { initializeDAL, isInitialized } from '../bootstrap/dal.ts';
 import type { ReviewInstance } from '../models/manifests/review.ts';
 import type { ThingInstance } from '../models/manifests/thing.ts';
 import searchModule from '../search.ts';
-
 import { type MockIndexedItem, mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
 import { clonePlainObject } from './helpers/type-guards.ts';
-
-type ThingModel = typeof import('../models/thing.ts').default;
-type ReviewModel = typeof import('../models/review.ts').default;
+import type { ReviewModel, ThingModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'search_indexing',
@@ -109,22 +107,22 @@ test.serial('indexThing handles PostgreSQL JSONB metadata structure', async t =>
   // Verify the thing was indexed
   t.is(testIndexedThings.length, 1, 'Should have indexed one thing');
 
-  const indexedThing = testIndexedThings[0];
-  t.is(indexedThing.id, thing.id, 'Indexed thing should have correct ID');
-  t.deepEqual(indexedThing.label, thing.label, 'Label should be preserved');
-  t.deepEqual(indexedThing.aliases, thing.aliases, 'Aliases should be preserved');
+  const indexedThing = required(testIndexedThings[0], 'indexed thing');
+  t.is(indexedThing?.id, thing.id, 'Indexed thing should have correct ID');
+  t.deepEqual(indexedThing?.label, thing.label, 'Label should be preserved');
+  t.deepEqual(indexedThing?.aliases, thing.aliases, 'Aliases should be preserved');
   t.deepEqual(
-    indexedThing.metadata?.description,
+    indexedThing?.metadata?.description,
     thing.metadata.description,
     'Description should be extracted from metadata'
   );
   t.deepEqual(
-    indexedThing.metadata?.subtitle,
+    indexedThing?.metadata?.subtitle,
     thing.metadata.subtitle,
     'Subtitle should be extracted from metadata'
   );
   t.deepEqual(
-    indexedThing.metadata?.authors,
+    indexedThing?.metadata?.authors,
     thing.metadata.authors,
     'Authors should be extracted from metadata'
   );
@@ -238,12 +236,12 @@ test.serial('indexReview handles PostgreSQL JSONB structure', async t => {
   t.is(testIndexedReviews.length, 1, 'Should have indexed one review');
 
   const indexedReview = testIndexedReviews[0];
-  t.is(indexedReview.id, review.id, 'Indexed review should have correct ID');
-  t.is(indexedReview.thingID, thing.id, 'Should have correct thing_id');
-  t.deepEqual(indexedReview.title, review.title, 'Title should be preserved');
-  t.deepEqual(indexedReview.text, review.text, 'Text should be preserved');
-  t.deepEqual(indexedReview.html, review.html, 'HTML should be preserved');
-  t.is(indexedReview.starRating, 5, 'Star rating should be preserved');
+  t.is(indexedReview?.id, review.id, 'Indexed review should have correct ID');
+  t.is(indexedReview?.thingID, thing.id, 'Should have correct thing_id');
+  t.deepEqual(indexedReview?.title, review.title, 'Title should be preserved');
+  t.deepEqual(indexedReview?.text, review.text, 'Text should be preserved');
+  t.deepEqual(indexedReview?.html, review.html, 'HTML should be preserved');
+  t.is(indexedReview?.starRating, 5, 'Star rating should be preserved');
 });
 
 test.serial('indexReview skips old and deleted revisions', async t => {
@@ -401,7 +399,7 @@ test.serial('search indexing extracts multilingual content correctly', async t =
   // Verify multilingual content is preserved
   t.is(testIndexedThings.length, 1, 'Should have indexed one thing');
 
-  const indexedThing = testIndexedThings[0];
+  const indexedThing = required(testIndexedThings[0], 'indexed thing');
 
   const label = indexedThing.label ?? {};
   const description = (indexedThing.metadata?.description ?? {}) as MultilingualString;

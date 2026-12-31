@@ -1,13 +1,17 @@
 import test from 'ava';
+import type { TeamInstance } from '../models/manifests/team.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { TeamModel, UserModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'team_model',
   cleanupTables: ['team_moderators', 'team_members', 'teams', 'users'],
 });
 
-let User, Team;
+let User: UserModel;
+let Team: TeamModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -119,14 +123,18 @@ test.serial(
 
     t.truthy(teamWithData.members, 'Team has members array');
     t.truthy(teamWithData.moderators, 'Team has moderators array');
-    t.is(teamWithData.members.length, 3, 'Team has 3 members');
-    t.is(teamWithData.moderators.length, 2, 'Team has 2 moderators');
+    t.is(teamWithData.members?.length, 3, 'Team has 3 members');
+    t.is(teamWithData.moderators?.length, 2, 'Team has 2 moderators');
 
-    const memberIds = teamWithData.members.map(m => m.id).sort();
+    const memberIds = required(teamWithData.members)
+      .map(m => m.id)
+      .sort();
     const expectedMemberIds = [founderData.id, member1Data.id, member2Data.id].sort();
     t.deepEqual(memberIds, expectedMemberIds, 'All members retrieved correctly');
 
-    const moderatorIds = teamWithData.moderators.map(m => m.id).sort();
+    const moderatorIds = required(teamWithData.moderators)
+      .map(m => m.id)
+      .sort();
     const expectedModeratorIds = [founderData.id, member1Data.id].sort();
     t.deepEqual(moderatorIds, expectedModeratorIds, 'All moderators retrieved correctly');
   }
@@ -150,7 +158,7 @@ test.serial('Team model: populateUserInfo sets permission flags correctly', asyn
   teamRev.createdBy = founderData.id;
   teamRev.createdOn = new Date();
   teamRev.onlyModsCanBlog = true;
-  const team = await teamRev.save();
+  const team = (await teamRev.save()) as TeamInstance;
 
   // Need full User objects for populateUserInfo
   const founder = await User.get(founderData.id);

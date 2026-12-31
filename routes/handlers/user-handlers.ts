@@ -74,7 +74,7 @@ const userHandlers = {
           UserMeta,
           meta,
           getSubmittedRevID(req.body),
-          rev => (rev.bio as MultilingualRichText | undefined)?.text?.[bioLanguage]
+          rev => rev.bio?.text?.[bioLanguage]
         );
         if (conflict) return await showConflict();
 
@@ -82,7 +82,7 @@ const userHandlers = {
           tags: ['update-bio-via-user'],
         });
 
-        const existingBio = metaRev.bio as MultilingualRichText | undefined;
+        const existingBio = metaRev.bio;
         const bioData: Required<MultilingualRichText> = {
           text: existingBio?.text ?? {},
           html: existingBio?.html ?? {},

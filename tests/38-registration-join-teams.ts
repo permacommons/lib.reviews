@@ -1,8 +1,11 @@
 import test from 'ava';
+import type { Express } from 'express';
 import supertest from 'supertest';
 import { extractCSRF } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { TeamJoinRequestModel, TeamModel, TeamSlugModel, UserModel } from './types/models.ts';
 
 const loadAppModule = () => import('../app.ts');
 
@@ -13,8 +16,11 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   cleanupTables: ['team_join_requests', 'team_members', 'team_slugs', 'teams', 'users'],
 });
 
-let User, Team, TeamSlug, TeamJoinRequest;
-let app;
+let User: UserModel;
+let Team: TeamModel;
+let TeamSlug: TeamSlugModel;
+let TeamJoinRequest: TeamJoinRequestModel;
+let app: Express;
 let openTeamSlugName: string;
 let restrictedTeamSlugName: string;
 
@@ -58,7 +64,7 @@ test.beforeEach(async () => {
   await openTeam.updateSlug(creator.id, 'en');
   await openTeam.save();
 
-  const openSlug = await TeamSlug.getByName(openTeam.canonicalSlugName);
+  const openSlug = await TeamSlug.getByName(required(openTeam.canonicalSlugName));
   openTeamSlugName = openSlug ? String(openSlug.name) : '';
 
   // Create Restricted Team
@@ -72,7 +78,7 @@ test.beforeEach(async () => {
   await restrictedTeam.updateSlug(creator.id, 'en');
   await restrictedTeam.save();
 
-  const restrictedSlug = await TeamSlug.getByName(restrictedTeam.canonicalSlugName);
+  const restrictedSlug = await TeamSlug.getByName(required(restrictedTeam.canonicalSlugName));
   restrictedTeamSlugName = restrictedSlug ? String(restrictedSlug.name) : '';
 });
 
@@ -107,8 +113,8 @@ test.serial('Registering with an open team adds user as member', async t => {
 
   const user = await User.findByURLName(username);
   const userWithTeams = await User.getWithTeams(user.id);
-  t.is(userWithTeams.teams.length, 1);
-  t.is(userWithTeams.teams[0].canonicalSlugName, openTeamSlugName);
+  t.is(userWithTeams?.teams?.length, 1);
+  t.is(userWithTeams?.teams?.[0]?.canonicalSlugName, openTeamSlugName);
 });
 
 test.serial('Registering with a restricted team creates a join request', async t => {
@@ -138,13 +144,13 @@ test.serial('Registering with a restricted team creates a join request', async t
   const userWithTeams = await User.getWithTeams(user.id);
 
   // Should NOT be a member yet
-  t.is(userWithTeams.teams ? userWithTeams.teams.length : 0, 0);
+  t.is(userWithTeams?.teams ? userWithTeams?.teams.length : 0, 0);
 
   // Should have a join request
   const requests = await TeamJoinRequest.filterWhere({ userID: user.id });
   t.is(requests.length, 1);
-  t.is(requests[0].status, 'pending');
-  t.regex(requests[0].requestMessage, /Team sign-up requested during registration/);
+  t.is(requests[0]?.status, 'pending');
+  t.regex(requests[0]?.requestMessage ?? '', /Team sign-up requested during registration/);
 });
 
 test.serial('Registering with multiple teams handles both types correctly', async t => {
@@ -174,14 +180,14 @@ test.serial('Registering with multiple teams handles both types correctly', asyn
 
   // Check membership (should be in Open Team)
   const userWithTeams = await User.getWithTeams(user.id);
-  t.is(userWithTeams.teams.length, 1);
-  t.is(userWithTeams.teams[0].canonicalSlugName, openTeamSlugName);
+  t.is(userWithTeams?.teams?.length, 1);
+  t.is(userWithTeams?.teams?.[0]?.canonicalSlugName, openTeamSlugName);
 
   // Check join request (should have one for Restricted Team)
   const requests = await TeamJoinRequest.filterWhere({ userID: user.id });
   t.is(requests.length, 1);
   // We'd need to fetch the restricted team ID to be perfectly sure, but assuming only one request exists
-  t.is(requests[0].status, 'pending');
+  t.is(requests[0]?.status, 'pending');
 });
 
 test.after.always(async () => {

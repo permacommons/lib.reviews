@@ -6,17 +6,21 @@ import type { ModelManifest } from 'rev-dal/lib/model-manifest';
 import ModelRegistry from 'rev-dal/lib/model-registry';
 import type { DataAccessLayer, ModelConstructor } from 'rev-dal/lib/model-types';
 import { createTestHarness } from '../../bootstrap/dal.ts';
-import type { TeamModel } from '../../models/manifests/team.ts';
 import { getErrorMessage } from '../helpers/error-message.ts';
 import { logNotice, logOK } from '../helpers/test-helpers.ts';
+import type {
+  FileModel,
+  ModelsByTable,
+  ReviewModel,
+  TeamJoinRequestModel,
+  TeamModel,
+  TeamSlugModel,
+  ThingModel,
+  ThingSlugModel,
+  UserModel,
+} from '../types/models.ts';
 
-type ThingModel = typeof import('../../models/thing.ts').default;
-type ThingSlugModel = typeof import('../../models/thing-slug.ts').default;
-type ReviewModel = typeof import('../../models/review.ts').default;
-type UserModel = typeof import('../../models/user.ts').default;
-type FileModel = typeof import('../../models/file.ts').default;
-type TeamSlugModel = typeof import('../../models/team-slug.ts').default;
-type TeamJoinRequestModel = typeof import('../../models/team-join-request.ts').default;
+type TestHarness = Awaited<ReturnType<typeof createTestHarness>>;
 
 type KnownModels = {
   Thing: ThingModel;
@@ -55,22 +59,14 @@ type BootstrapOptions = {
   cleanupTables?: string[];
 };
 
-type ModelDescriptor =
-  | string
-  | {
-      key?: string;
-      alias?: string;
-      as?: string;
-      name?: string;
-      table?: string;
-      identifier?: string;
-      schema?: unknown;
-      camelToSnake?: boolean;
-      hasRevisions?: boolean;
-      staticMethods?: Record<string, (...args: unknown[]) => unknown>;
-      instanceMethods?: Record<string, (...args: unknown[]) => unknown>;
-      registryKey?: string;
-    };
+type ModelDescriptor = {
+  key: keyof ModelsByTable;
+  alias: string;
+};
+
+type InitializedModels<Descriptor extends ModelDescriptor> = {
+  [Entry in Descriptor as Entry['alias']]: ModelsByTable[Entry['key']];
+};
 
 type CustomModelDefinition = {
   name: string;
@@ -120,7 +116,7 @@ class DALFixtureAVA {
   namespace: string;
   schemaName: string;
   dal: DataAccessLayer | null;
-  harness: any;
+  harness: TestHarness | null;
   models: Record<string, ModelConstructor>;
   customModels: Map<string, ModelConstructor>;
   userModel: UserModel | null;
@@ -187,7 +183,7 @@ class DALFixtureAVA {
 
     logNotice(`Loading PostgreSQL DAL configuration for AVA instance ${this.testInstance}.`);
 
-    let harness: any;
+    let harness: TestHarness;
     try {
       harness = await createTestHarness({
         schemaName: this.schemaName,
@@ -202,13 +198,13 @@ class DALFixtureAVA {
     }
 
     this.harness = harness;
-    this.dal = harness.dal as DataAccessLayer;
-    this.schemaNamespace = (harness.schemaNamespace as string | undefined) || this.schemaNamespace;
+    this.dal = harness.dal;
+    this.schemaNamespace = harness.schemaNamespace || this.schemaNamespace;
     this.connected = true;
-    this.models = Object.fromEntries(harness.registeredModels) as Record<string, ModelConstructor>;
-    for (const alias of Object.keys(this.models)) {
-      this.cacheKnownModel(alias, this.models[alias]);
-      this.cacheKnownModelByBase(alias, this.models[alias]);
+    this.models = Object.fromEntries(harness.registeredModels);
+    for (const [alias, model] of Object.entries(this.models)) {
+      this.cacheKnownModel(alias, model);
+      this.cacheKnownModelByBase(alias, model);
     }
     this.customModels = new Map<string, ModelConstructor>();
 
@@ -390,7 +386,7 @@ class DALFixtureAVA {
 
     if (this.harness) {
       try {
-        await this.harness.cleanup(options);
+        await this.harness.cleanup();
         logOK('PostgreSQL DAL disconnected for AVA tests.');
       } catch (error) {
         console.error('Failed to disconnect DAL harness:', error);
@@ -644,55 +640,32 @@ class DALFixtureAVA {
   }
 
   /**
-   * Initialize real PostgreSQL models using their initializer functions.
-   * Each initializer receives the DAL instance so it can attach to the same
-   * connection pool and honor table prefixes for isolation.
-   * @param {Array} loaders - Array of loader configs or functions
-   * @returns {Object} Map of loaded models keyed by base table name
+   * Look up models registered with the DAL of this fixture.
+   *
+   * @param descriptors - Table name of each model, and the key to return it under
+   * @returns The models by their alias
    */
-  async initializeModels(
-    descriptors: ModelDescriptor[] = []
-  ): Promise<Record<string, ModelConstructor>> {
+  async initializeModels<const Descriptor extends ModelDescriptor>(
+    descriptors: readonly Descriptor[]
+  ): Promise<InitializedModels<Descriptor>> {
     if (!this.dal || !this.connected) {
       throw new Error('DAL not initialized');
     }
 
-    const results: Record<string, any> = {};
+    const results: Record<string, ModelConstructor> = {};
 
-    for (const entry of descriptors) {
-      if (!entry) continue;
-
-      let key;
-      let alias;
-
-      if (typeof entry === 'string') {
-        key = entry;
-        alias = entry;
-      } else if (typeof entry === 'object') {
-        key = entry.key || entry.name || entry.table || entry.identifier;
-        alias = entry.alias || entry.as || entry.key || entry.name;
-      }
-
-      if (!key) {
-        continue;
-      }
-
+    for (const { key, alias } of descriptors) {
       const model = this.getModel(key);
-      if (!model) {
-        continue;
-      }
+      if (!model) throw new Error(`Model '${key}' is not registered with the DAL.`);
 
-      const aliasKey = alias || key;
-      this.models[aliasKey] = model;
-      if (!this.models[key]) {
-        this.models[key] = model;
-      }
-      results[aliasKey] = model;
-      this.cacheKnownModel(aliasKey, model);
+      this.models[alias] = model;
+      this.models[key] ??= model;
+      results[alias] = model;
+      this.cacheKnownModel(alias, model);
       this.cacheKnownModelByBase(key, model);
     }
 
-    return results;
+    return results as unknown as InitializedModels<Descriptor>;
   }
 }
 

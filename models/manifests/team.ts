@@ -5,6 +5,7 @@ import type { InferInstance, ModelManifest } from 'rev-dal/lib/model-manifest';
 import type { ModelInstance } from 'rev-dal/lib/model-types';
 import languages from '../../locales/languages.ts';
 import type { ReviewInstance } from './review.ts';
+import { richTextSchema } from './schema-types.ts';
 import type { TeamJoinRequestInstance } from './team-join-request.ts';
 import type { UserAccessContext, UserView } from './user.ts';
 
@@ -43,8 +44,8 @@ const teamManifest = {
     id: types.string().uuid(4),
     name: mlString.getSafeTextSchema({ maxLength: 100 }),
     motto: mlString.getSafeTextSchema({ maxLength: 200 }),
-    description: mlString.getRichTextSchema(),
-    rules: mlString.getRichTextSchema(),
+    description: richTextSchema(),
+    rules: richTextSchema(),
     modApprovalToJoin: types.boolean().default(false),
     onlyModsCanBlog: types.boolean().default(false),
     createdBy: types.string().uuid(4).required(true),

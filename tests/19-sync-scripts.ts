@@ -4,13 +4,13 @@ import type { AdapterLookupResult } from '../adapters/abstract-backend-adapter.t
 import type { ThingInstance } from '../models/manifests/thing.ts';
 import { ensureUserExists } from './helpers/dal-helpers-ava.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { readPath } from './helpers/read-path.ts';
 import {
   hasSyncDescription,
   isThingInstance,
   type ThingSyncConfiguration,
 } from './helpers/type-guards.ts';
-
-type ThingModel = typeof import('../models/thing.ts').default;
+import type { ThingModel } from './types/models.ts';
 
 // Ensure the search mock is registered before loading the DAL bootstrap.
 mockSearch();
@@ -122,9 +122,9 @@ test.serial('sync functionality works with metadata grouping', async t => {
   try {
     // Test updateActiveSyncs (core sync functionality)
     const updatedThing = (await thing.updateActiveSyncs(testUserId)) as ThingInstance &
-      Record<string, any>;
+      Record<string, unknown>;
 
-    const metadata = updatedThing.metadata as Record<string, any> | undefined;
+    const metadata = updatedThing.metadata;
 
     // Verify description was synced to metadata
     t.truthy(metadata, 'Metadata should be created');
@@ -136,8 +136,8 @@ test.serial('sync functionality works with metadata grouping', async t => {
     );
 
     // Verify sync timestamp was updated
-    const sync = updatedThing.sync as Record<string, any> | undefined;
-    t.truthy(sync?.description?.updated, 'Sync timestamp should be updated');
+    const sync = updatedThing.sync;
+    t.truthy(readPath(sync, 'description.updated'), 'Sync timestamp should be updated');
   } finally {
     // Restore original lookup method
     WikidataBackendAdapter.prototype.lookup = originalLookup;

@@ -1,9 +1,9 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { ThingInstance } from '../models/manifests/thing.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
-
-const uuid = randomUUID;
+import type { ReviewModel, TeamModel, ThingModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'integration_thing_review_team',
@@ -18,7 +18,9 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   ],
 });
 
-let Thing, Review, Team;
+let Thing: ThingModel;
+let Review: ReviewModel;
+let Team: TeamModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -53,7 +55,7 @@ test.serial('Thing-Review: lookupByURL attaches reviews for requesting user', as
   thingRev.label = { en: 'Review Target' };
   thingRev.createdOn = new Date();
   thingRev.createdBy = reviewerData.id;
-  const thing = await thingRev.save();
+  const thing = (await thingRev.save()) as ThingInstance;
 
   const reviewRev = await Review.createFirstRevision(reviewerData.actor, { tags: ['create'] });
   reviewRev.thingID = thing.id;
@@ -67,14 +69,14 @@ test.serial('Thing-Review: lookupByURL attaches reviews for requesting user', as
 
   const resultsForReviewer = await Thing.lookupByURL(url, reviewerData.id);
   t.is(resultsForReviewer.length, 1, 'Lookup returns the thing for reviewer');
-  t.true(Array.isArray(resultsForReviewer[0].reviews), 'Reviews array is present for reviewer');
-  t.is(resultsForReviewer[0].reviews.length, 1, 'Reviewer sees their review');
-  t.is(resultsForReviewer[0].reviews[0].id, review.id, 'Reviewer review is returned');
+  t.true(Array.isArray(resultsForReviewer[0]?.reviews), 'Reviews array is present for reviewer');
+  t.is(resultsForReviewer[0]?.reviews?.length, 1, 'Reviewer sees their review');
+  t.is(resultsForReviewer[0]?.reviews?.[0]?.id, review.id, 'Reviewer review is returned');
 
   const resultsForOtherUser = await Thing.lookupByURL(url, otherUserData.id);
   t.is(resultsForOtherUser.length, 1, 'Lookup returns the thing for other user');
-  t.true(Array.isArray(resultsForOtherUser[0].reviews), 'Reviews array present for other user');
-  t.is(resultsForOtherUser[0].reviews.length, 0, 'Other user sees no reviews');
+  t.true(Array.isArray(resultsForOtherUser[0]?.reviews), 'Reviews array present for other user');
+  t.is(resultsForOtherUser[0]?.reviews?.length, 0, 'Other user sees no reviews');
 });
 
 test.serial('Thing-Review: relationship and metrics', async t => {
@@ -87,35 +89,29 @@ test.serial('Thing-Review: relationship and metrics', async t => {
   thingRev.label = { en: 'Integration Test Thing' };
   thingRev.createdOn = new Date();
   thingRev.createdBy = thingCreatorData.id;
-  const thing = await thingRev.save();
+  const thing = (await thingRev.save()) as ThingInstance;
 
-  const review1 = new Review({
-    thing_id: thing.id,
+  const review1 = await Review.createFirstRevision(reviewer1Data.actor, { tags: ['create'] });
+  Object.assign(review1, {
+    thingID: thing.id,
     title: { en: 'Great Product' },
     text: { en: 'I love this product!' },
-    star_rating: 5,
-    created_on: new Date(),
-    created_by: reviewer1Data.id,
-    original_language: 'en',
-    _rev_id: uuid(),
-    _rev_user: reviewer1Data.id,
-    _rev_date: new Date(),
-    _rev_tags: ['create'],
+    starRating: 5,
+    createdOn: new Date(),
+    createdBy: reviewer1Data.id,
+    originalLanguage: 'en',
   });
   await review1.save();
 
-  const review2 = new Review({
-    thing_id: thing.id,
+  const review2 = await Review.createFirstRevision(reviewer2Data.actor, { tags: ['create'] });
+  Object.assign(review2, {
+    thingID: thing.id,
     title: { en: 'Good but not perfect' },
     text: { en: 'It has some issues but overall good.' },
-    star_rating: 3,
-    created_on: new Date(),
-    created_by: reviewer2Data.id,
-    original_language: 'en',
-    _rev_id: uuid(),
-    _rev_user: reviewer2Data.id,
-    _rev_date: new Date(),
-    _rev_tags: ['create'],
+    starRating: 3,
+    createdOn: new Date(),
+    createdBy: reviewer2Data.id,
+    originalLanguage: 'en',
   });
   await review2.save();
 
@@ -150,20 +146,17 @@ test.serial('Team-Review: association', async t => {
   thingRev.label = { en: 'Team Review Test Thing' };
   thingRev.createdOn = new Date();
   thingRev.createdBy = thingCreatorData.id;
-  const thing = await thingRev.save();
+  const thing = (await thingRev.save()) as ThingInstance;
 
-  const review = new Review({
-    thing_id: thing.id,
+  const review = await Review.createFirstRevision(reviewerData.actor, { tags: ['create'] });
+  Object.assign(review, {
+    thingID: thing.id,
     title: { en: 'Team Review' },
     text: { en: 'This is a review from our team.' },
-    star_rating: 4,
-    created_on: new Date(),
-    created_by: reviewerData.id,
-    original_language: 'en',
-    _rev_id: uuid(),
-    _rev_user: reviewerData.id,
-    _rev_date: new Date(),
-    _rev_tags: ['create'],
+    starRating: 4,
+    createdOn: new Date(),
+    createdBy: reviewerData.id,
+    originalLanguage: 'en',
   });
   await review.save();
 
@@ -182,8 +175,8 @@ test.serial('Team-Review: association', async t => {
   );
 
   t.is(associationResult.rows.length, 1, 'Review-team association created');
-  t.is(associationResult.rows[0].review_id, review.id, 'Review ID matches');
-  t.is(associationResult.rows[0].team_id, team.id, 'Team ID matches');
+  t.is(associationResult.rows[0]?.review_id, review.id, 'Review ID matches');
+  t.is(associationResult.rows[0]?.team_id, team.id, 'Team ID matches');
 });
 
 test.serial('Team-Review: Review.create with team associations', async t => {
@@ -224,13 +217,13 @@ test.serial('Team-Review: Review.create with team associations', async t => {
   );
 
   t.is(associationResult.rows.length, 1, 'Team association created via Review.create');
-  t.is(associationResult.rows[0].review_id, review.id, 'Review ID matches in association');
-  t.is(associationResult.rows[0].team_id, team.id, 'Team ID matches in association');
+  t.is(associationResult.rows[0]?.review_id, review.id, 'Review ID matches in association');
+  t.is(associationResult.rows[0]?.team_id, team.id, 'Team ID matches in association');
 
   const reviewWithData = await Review.getWithData(review.id);
-  t.truthy(reviewWithData.teams, 'Teams included in getWithData');
-  t.is(reviewWithData.teams.length, 1, 'One team associated');
-  t.is(reviewWithData.teams[0].id, team.id, 'Correct team associated');
+  t.truthy(reviewWithData?.teams, 'Teams included in getWithData');
+  t.is(reviewWithData?.teams?.length, 1, 'One team associated');
+  t.is(reviewWithData?.teams?.[0]?.id, team.id, 'Correct team associated');
 });
 
 // ============================================================================
@@ -261,18 +254,15 @@ test.serial('Revision system across Thing, Review, and Team models', async t => 
   teamRev2.name = { en: 'Updated Team Name' };
   await teamRev2.save();
 
-  const reviewRev1 = new Review({
-    thing_id: thingRev1.id,
+  const reviewRev1 = await Review.createFirstRevision(userData.actor, { tags: ['create'] });
+  Object.assign(reviewRev1, {
+    thingID: thingRev1.id,
     title: { en: 'Original Review Title' },
     text: { en: 'Original review content' },
-    star_rating: 3,
-    created_on: new Date(),
-    created_by: userData.id,
-    original_language: 'en',
-    _rev_id: uuid(),
-    _rev_user: userData.id,
-    _rev_date: new Date(),
-    _rev_tags: ['create'],
+    starRating: 3,
+    createdOn: new Date(),
+    createdBy: userData.id,
+    originalLanguage: 'en',
   });
   await reviewRev1.save();
 
@@ -285,9 +275,9 @@ test.serial('Revision system across Thing, Review, and Team models', async t => 
   const currentTeam = await Team.getNotStaleOrDeleted(teamRev1.id);
   const currentReview = await Review.getNotStaleOrDeleted(reviewRev1.id);
 
-  t.is(currentThing.label.en, 'Updated Thing Label', 'Thing current revision correct');
-  t.is(currentTeam.name.en, 'Updated Team Name', 'Team current revision correct');
-  t.is(currentReview.title.en, 'Updated Review Title', 'Review current revision correct');
+  t.is(currentThing.label?.en, 'Updated Thing Label', 'Thing current revision correct');
+  t.is(currentTeam.name?.en, 'Updated Team Name', 'Team current revision correct');
+  t.is(currentReview.title?.en, 'Updated Review Title', 'Review current revision correct');
 
   const thingRevisions = await dalFixture.query(
     `SELECT COUNT(*) as count FROM ${Thing.tableName} WHERE id = $1 OR _old_rev_of = $1`,
@@ -302,9 +292,9 @@ test.serial('Revision system across Thing, Review, and Team models', async t => 
     [reviewRev1.id]
   );
 
-  t.is(parseInt(String(thingRevisions.rows[0].count), 10), 2, 'Thing has 2 revisions');
-  t.is(parseInt(String(teamRevisions.rows[0].count), 10), 2, 'Team has 2 revisions');
-  t.is(parseInt(String(reviewRevisions.rows[0].count), 10), 2, 'Review has 2 revisions');
+  t.is(parseInt(String(thingRevisions.rows[0]?.count), 10), 2, 'Thing has 2 revisions');
+  t.is(parseInt(String(teamRevisions.rows[0]?.count), 10), 2, 'Team has 2 revisions');
+  t.is(parseInt(String(reviewRevisions.rows[0]?.count), 10), 2, 'Review has 2 revisions');
 });
 
 test.after.always(async () => {

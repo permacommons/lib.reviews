@@ -1,9 +1,13 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
 import passport from 'passport';
+import type { FileInstance } from '../models/manifests/file.ts';
+import type { UserMetaInstance } from '../models/manifests/user-meta.ts';
 import type { NewUserError } from '../models/user.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { FileModel, UserModel } from './types/models.ts';
 
 // Type describing passport's internal API for testing
 interface PassportInternalAPI {
@@ -21,9 +25,15 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   cleanupTables: ['files', 'users', 'user_metas'],
 });
 
-let User;
-let File;
-let NewUserErrorClass;
+/** Internal steps of `save()` */
+interface SavePreparation {
+  _detectInPlaceChanges(): void;
+  _validate(): void;
+}
+
+let User: UserModel;
+let File: FileModel;
+let NewUserErrorClass: typeof import('../models/user.ts').NewUserError;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -53,7 +63,7 @@ test.serial('User model: create hashes password and canonicalizes name', async t
   t.truthy(user.id, 'User persisted with generated UUID');
   t.is(user.displayName, uniqueName, 'Display name stored');
   t.is(user.canonicalName, uniqueName.toUpperCase(), 'Canonical name uppercases input');
-  t.true(user.password.startsWith('$2b$'), 'Password stored as bcrypt hash');
+  t.true(user.password?.startsWith('$2b$'), 'Password stored as bcrypt hash');
 });
 
 test.serial('User model: ensureUnique rejects duplicate usernames', async t => {
@@ -170,13 +180,13 @@ test.serial('User model: findByURLName loads metadata and teams safely', async t
 
   await User.createBio(user, bio);
 
-  const fetched = await User.findByURLName(user.urlName, {
+  const fetched = await User.findByURLName(required(user.urlName), {
     withData: true,
     withTeams: true,
   });
 
   t.truthy(fetched.meta, 'Metadata attached to fetched user');
-  t.is(fetched.meta.bio.text.en, 'Test bio', 'Bio text persisted and loaded');
+  t.is(fetched.meta?.bio?.text?.en, 'Test bio', 'Bio text persisted and loaded');
   t.true(Array.isArray(fetched.teams), 'Teams list provided');
   t.true(Array.isArray(fetched.moderatorOf), 'Moderator list provided');
 });
@@ -218,7 +228,7 @@ test.serial('User model: password preserved during bio creation flow', async t =
   const userId = user.id;
 
   // Load user WITHOUT sensitive fields (simulating the bio edit flow)
-  const userForBioEdit = await User.findByURLName(user.urlName, { withData: true });
+  const userForBioEdit = await User.findByURLName(required(user.urlName), { withData: true });
   t.false(userForBioEdit._data.hasOwnProperty('password'), 'Password not loaded during bio edit');
 
   const bio = {
@@ -243,7 +253,7 @@ test.serial('User model: password preserved during bio creation flow', async t =
   // Verify bio was created by loading with metadata
   const userWithMeta = await User.findByURLName(name, { withData: true });
   t.truthy(userWithMeta.meta, 'Bio was created');
-  t.is(userWithMeta.meta.bio.text.en, 'My new bio', 'Bio content is correct');
+  t.is(userWithMeta.meta?.bio?.text?.en, 'My new bio', 'Bio content is correct');
 });
 
 test.serial('User model: in-place JSONB modification is detected and saved', async t => {
@@ -264,23 +274,30 @@ test.serial('User model: in-place JSONB modification is detected and saved', asy
 
   // Load user with metadata
   const userWithMeta = await User.findByURLName(name, { withData: true });
-  t.is(userWithMeta.meta.bio.text.en, 'Original bio text', 'Original bio loaded');
+  t.is(userWithMeta.meta?.bio?.text?.en, 'Original bio text', 'Original bio loaded');
 
   // Modify bio in-place (not reassigning the whole object)
-  userWithMeta.meta.bio.text.en = 'Updated bio text';
-  userWithMeta.meta.bio.html.en = '<p>Updated bio text</p>';
-  userWithMeta.meta.bio.text.es = 'Texto actualizado';
-  userWithMeta.meta.bio.html.es = '<p>Texto actualizado</p>';
+  const meta = required(userWithMeta.meta);
+  const bioText = required(meta.bio?.text);
+  const bioHTML = required(meta.bio?.html);
+  bioText.en = 'Updated bio text';
+  bioHTML.en = '<p>Updated bio text</p>';
+  bioText.es = 'Texto actualizado';
+  bioHTML.es = '<p>Texto actualizado</p>';
 
   // Save the changes
-  await userWithMeta.meta.save();
+  await meta.save();
 
   // Reload and verify changes persisted
   const reloadedUser = await User.findByURLName(name, { withData: true });
-  t.is(reloadedUser.meta.bio.text.en, 'Updated bio text', 'English bio update persisted');
-  t.is(reloadedUser.meta.bio.html.en, '<p>Updated bio text</p>', 'English HTML update persisted');
-  t.is(reloadedUser.meta.bio.text.es, 'Texto actualizado', 'Spanish bio added');
-  t.is(reloadedUser.meta.bio.html.es, '<p>Texto actualizado</p>', 'Spanish HTML added');
+  t.is(reloadedUser.meta?.bio?.text?.en, 'Updated bio text', 'English bio update persisted');
+  t.is(
+    reloadedUser.meta?.bio?.html?.en,
+    '<p>Updated bio text</p>',
+    'English HTML update persisted'
+  );
+  t.is(reloadedUser.meta?.bio?.text?.es, 'Texto actualizado', 'Spanish bio added');
+  t.is(reloadedUser.meta?.bio?.html?.es, '<p>Texto actualizado</p>', 'Spanish HTML added');
 });
 
 test.serial('User model: unchanged JSONB fields are not marked dirty during save', async t => {
@@ -304,19 +321,20 @@ test.serial('User model: unchanged JSONB fields are not marked dirty during save
 
   // Simulate save prep steps without any modifications
   // The _changed set should be empty since nothing was modified
-  userWithMeta.meta._detectInPlaceChanges();
-  userWithMeta.meta._validate();
-  t.is(userWithMeta.meta._changed.size, 0, 'No fields marked as changed when nothing modified');
+  const meta = required(userWithMeta.meta) as UserMetaInstance & SavePreparation;
+  meta._detectInPlaceChanges();
+  meta._validate();
+  t.is(userWithMeta.meta?._changed.size, 0, 'No fields marked as changed when nothing modified');
 
   // Now modify only originalLanguage (not the bio JSONB field)
-  userWithMeta.meta.originalLanguage = 'es';
-  userWithMeta.meta._detectInPlaceChanges();
-  userWithMeta.meta._validate();
+  meta.originalLanguage = 'es';
+  meta._detectInPlaceChanges();
+  meta._validate();
 
   // Only originalLanguage should be in _changed, not bio
-  t.true(userWithMeta.meta._changed.has('original_language'), 'Modified field is in _changed');
-  t.false(userWithMeta.meta._changed.has('bio'), 'Unchanged JSONB field not in _changed');
-  t.is(userWithMeta.meta._changed.size, 1, 'Only one field marked as changed');
+  t.true(userWithMeta.meta?._changed.has('original_language'), 'Modified field is in _changed');
+  t.false(userWithMeta.meta?._changed.has('bio'), 'Unchanged JSONB field not in _changed');
+  t.is(userWithMeta.meta?._changed.size, 1, 'Only one field marked as changed');
 });
 
 test.serial('User model: password can be updated with updateSensitive option', async t => {
@@ -393,10 +411,11 @@ test.serial('File model: create first revision and retrieve stashed upload', asy
 
   const stashed = await File.getStashedUpload(uploader.id, 'example.png');
   t.truthy(stashed, 'Stashed upload retrieved');
-  t.is(stashed.uploadedBy, uploader.id);
+  t.is(stashed?.uploadedBy, uploader.id);
 
-  stashed.completed = true;
-  await stashed.save();
+  const pending = required(stashed);
+  pending.completed = true;
+  await pending.save();
 
   const afterComplete = await File.getStashedUpload(uploader.id, 'example.png');
   t.is(afterComplete, undefined, 'Completed uploads no longer count as stashed');
@@ -426,7 +445,7 @@ test.serial('File model: populateUserInfo reflects permissions', async t => {
   draft.uploadedOn = new Date();
   draft.mimeType = 'text/plain';
   draft.license = 'cc-0';
-  const file = await draft.save();
+  const file = (await draft.save()) as FileInstance;
 
   file.populateUserInfo(uploader);
   t.true(file.userIsCreator, 'Uploader is creator');

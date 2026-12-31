@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import test from 'ava';
+import type { Express } from 'express';
 import supertest from 'supertest';
 import { registerTestUser } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { FileModel, ReviewModel, ThingModel, UserModel } from './types/models.ts';
 
 const loadAppModule = () => import('../app.ts');
 
@@ -21,8 +24,11 @@ const TEMPLATE_ESCAPED_NAME = 'a&quot; onerror&#x3D;&quot;alert(1)&#x27;&lt;i&gt
 // `'` is left as is by URL encoding, so it is HTML-escaped on top
 const FILE_URL = '/static/uploads/a%22%20onerror%3D%22alert(1)&#39;%3Ci%3E%26.png';
 
-let User, Thing, File, Review;
-let app;
+let User: UserModel;
+let Thing: ThingModel;
+let File: FileModel;
+let Review: ReviewModel;
+let app: Express;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -44,7 +50,10 @@ const createHostileFile = async () => {
   const agent = supertest.agent(app);
   const username = `Uploader ${randomUUID().slice(0, 8)}`;
   await registerTestUser(agent, { username });
-  const user = await User.filterWhere({ canonicalName: username.toUpperCase() }).first();
+  const user = required(
+    await User.filterWhere({ canonicalName: username.toUpperCase() }).first(),
+    'user'
+  );
 
   const file = await File.createFirstRevision(user, { tags: ['create'] });
   Object.assign(file, {

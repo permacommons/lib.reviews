@@ -1,9 +1,13 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { Express } from 'express';
 import supertest from 'supertest';
+import type { ThingInstance } from '../models/manifests/thing.ts';
 import { extractCSRF, registerTestUser } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { ThingModel, UserModel } from './types/models.ts';
 
 const loadAppModule = () => import('../app.ts');
 
@@ -14,8 +18,9 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   cleanupTables: ['reviews', 'things', 'users'],
 });
 
-let Thing, User;
-let app;
+let Thing: ThingModel;
+let User: UserModel;
+let app: Express;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -47,7 +52,7 @@ test('Thing model: deleteAllRevisions marks thing as deleted', async t => {
   thingRev.createdOn = new Date();
   thingRev.createdBy = creator.id;
 
-  const saved = await thingRev.save();
+  const saved = (await thingRev.save()) as ThingInstance;
   const thingID = saved.id;
 
   t.truthy(thingID, 'Thing created successfully');
@@ -89,7 +94,7 @@ test('Thing model: userCanDelete permission check', async t => {
   thingRev.createdOn = new Date();
   thingRev.createdBy = creator.id;
 
-  const saved = await thingRev.save();
+  const saved = (await thingRev.save()) as ThingInstance;
 
   // Site moderator should be able to delete
   saved.populateUserInfo(moderator);
@@ -124,7 +129,7 @@ test.serial('GET /:id/delete shows delete confirmation page for authorized user'
   if (users.length === 0) {
     return t.fail('Could not find registered user');
   }
-  const siteMod = users[0];
+  const siteMod = required(users[0], 'site moderator');
   siteMod.isSiteModerator = true;
   await siteMod.save();
 
@@ -135,7 +140,7 @@ test.serial('GET /:id/delete shows delete confirmation page for authorized user'
   thingRev.originalLanguage = 'en';
   thingRev.createdOn = new Date();
   thingRev.createdBy = actor.id;
-  const saved = await thingRev.save();
+  const saved = (await thingRev.save()) as ThingInstance;
 
   // Request delete page as site moderator
   const response = await agent.get(`/${saved.urlID}/delete`).expect(200);
@@ -162,7 +167,7 @@ test.serial('GET /:id/delete denies access for unauthorized user', async t => {
   thingRev.originalLanguage = 'en';
   thingRev.createdOn = new Date();
   thingRev.createdBy = creator.id;
-  const saved = await thingRev.save();
+  const saved = (await thingRev.save()) as ThingInstance;
 
   // Sign in as different user
   await registerTestUser(agent, {
@@ -189,7 +194,7 @@ test.serial('POST /:id/delete successfully deletes thing for authorized user', a
   if (users.length === 0) {
     return t.fail('Could not find registered user');
   }
-  const siteMod = users[0];
+  const siteMod = required(users[0], 'site moderator');
   siteMod.isSiteModerator = true;
   await siteMod.save();
 
@@ -202,7 +207,7 @@ test.serial('POST /:id/delete successfully deletes thing for authorized user', a
   thingRev.originalLanguage = 'en';
   thingRev.createdOn = new Date();
   thingRev.createdBy = actor.id;
-  const saved = await thingRev.save();
+  const saved = (await thingRev.save()) as ThingInstance;
   const thingID = saved.id;
 
   // Get CSRF token
@@ -242,7 +247,7 @@ test.serial('POST /:id/delete denies deletion for unauthorized user', async t =>
   thingRev.originalLanguage = 'en';
   thingRev.createdOn = new Date();
   thingRev.createdBy = creator.id;
-  const saved = await thingRev.save();
+  const saved = (await thingRev.save()) as ThingInstance;
   const thingID = saved.id;
 
   // Sign in as different user
@@ -287,7 +292,7 @@ test.serial('GET and POST /:id/delete prevent deletion of thing with reviews', a
   if (users.length === 0) {
     return t.fail('Could not find registered user');
   }
-  const siteMod = users[0];
+  const siteMod = required(users[0], 'site moderator');
   siteMod.isSiteModerator = true;
   await siteMod.save();
 

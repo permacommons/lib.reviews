@@ -1,11 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import test from 'ava';
 import config from 'config';
+import type { Express } from 'express';
 import { promises as fs } from 'fs';
+import type { VersionedModelInstance } from 'rev-dal/lib/model-types';
 import supertest from 'supertest';
+import type { UserInstance } from '../models/manifests/user.ts';
 import { extractCSRF, registerTestUser } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { readPath } from './helpers/read-path.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { AgentLike } from './types/integration.ts';
+import type {
+  BlogPostModel,
+  EditableModel,
+  ReviewModel,
+  TeamModel,
+  ThingModel,
+  UserMetaModel,
+  UserModel,
+} from './types/models.ts';
 
 const loadAppModule = () => import('../app.ts');
 
@@ -26,8 +41,13 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   ],
 });
 
-let User, Thing, Review, Team, BlogPost, UserMeta;
-let app;
+let User: UserModel;
+let Thing: ThingModel;
+let Review: ReviewModel;
+let Team: TeamModel;
+let BlogPost: BlogPostModel;
+let UserMeta: UserMetaModel;
+let app: Express;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -53,12 +73,12 @@ const CONFLICT_NOTICE = /Someone else changed this while you were editing it/;
 
 const extractRevID = (html: string): string | null => {
   const match = html.match(/<input type="hidden" value="([^"]*)" name="rev-id"/);
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 };
 
 const extractRevTeams = (html: string): string | null => {
   const match = html.match(/<input type="hidden" value="([^"]*)" name="rev-teams"/);
-  return match ? match[1] : null;
+  return match?.[1] ?? null;
 };
 
 const signInTrustedUser = async () => {
@@ -72,7 +92,7 @@ const signInTrustedUser = async () => {
 };
 
 // Current path of a form, following slug redirects as a browser would
-const resolvePath = async (agent, path: string): Promise<string> => {
+const resolvePath = async (agent: AgentLike, path: string): Promise<string> => {
   const response = await agent.get(path).redirects(5).expect(200);
   const lastRedirect = response.redirects.at(-1);
   return lastRedirect ? new URL(lastRedirect).pathname : path;
@@ -80,7 +100,7 @@ const resolvePath = async (agent, path: string): Promise<string> => {
 
 // Open a form in a second tab as the same user and submit it, as if the user
 // saved another copy of the form while the first one was still open
-const saveInSecondTab = async (agent, path: string, fields: Record<string, unknown>) => {
+const saveInSecondTab = async (agent: AgentLike, path: string, fields: Record<string, unknown>) => {
   const formPath = await resolvePath(agent, path);
   const formResponse = await agent.get(formPath).expect(200);
   const revTeams = extractRevTeams(formResponse.text);
@@ -110,7 +130,7 @@ const createThing = async (label: string) => {
   return thing;
 };
 
-const createTeamViaForm = async agent => {
+const createTeamViaForm = async (agent: AgentLike) => {
   const newTeamResponse = await agent.get('/new/team').expect(200);
   const response = await agent
     .post('/new/team')
@@ -132,13 +152,16 @@ interface EditFormCase {
   name: string;
   successStatus: number;
   // Creates the document and returns its model, ID and edit form URL
-  setup(agent, user): Promise<{ Model; id: string; editURL: string }>;
+  setup(
+    agent: AgentLike,
+    user: UserInstance
+  ): Promise<{ Model: EditableModel; id: string; editURL: string }>;
   // Fields submitted by the user, who edits in English
   submission: Record<string, unknown>;
   // Matches the user's submission when the form is shown again
   submissionPattern: RegExp;
-  // Value the user's edit sets, read from the stored document
-  readEditedValue(doc): unknown;
+  // Path of the edited value in the stored document
+  editedField: string;
   userValue: unknown;
   // A concurrent edit of the same field and language, made in a second tab.
   // Fields are merged into the submission.
@@ -148,7 +171,7 @@ interface EditFormCase {
   otherEditElsewhere: {
     path?: (id: string) => string;
     fields: Record<string, unknown>;
-    read(doc): unknown;
+    field: string;
     value: unknown;
   };
 }
@@ -172,10 +195,12 @@ const editFormCases: EditFormCase[] = [
           'review-action': 'publish',
         })
         .expect(302);
-      const thingResponse = await agent.get(postResponse.headers.location).expect(200);
+      const thingResponse = await agent
+        .get(required(postResponse.headers.location, 'redirect'))
+        .expect(200);
       const match = thingResponse.text.match(/<a href="\/review\/(.*?)\/edit"/);
       if (!match) throw new Error('Could not find review edit link');
-      return { Model: Review, id: match[1], editURL: `/review/${match[1]}/edit` };
+      return { Model: Review, id: required(match[1]), editURL: `/review/${match[1]}/edit` };
     },
     submission: {
       'review-title': 'My edited title',
@@ -185,7 +210,7 @@ const editFormCases: EditFormCase[] = [
       'review-action': 'publish',
     },
     submissionPattern: /value="My edited title"/,
-    readEditedValue: doc => doc.title.en,
+    editedField: 'title.en',
     userValue: 'My edited title',
     otherEditSameField: {
       fields: { 'review-title': 'Their title' },
@@ -197,7 +222,7 @@ const editFormCases: EditFormCase[] = [
         'review-text': 'Ihr Text',
         'review-language': 'de',
       },
-      read: doc => doc.title.de,
+      field: 'title.de',
       value: 'Ihr Titel',
     },
   },
@@ -210,7 +235,7 @@ const editFormCases: EditFormCase[] = [
     },
     submission: { 'thing-label': 'My label', 'thing-language': 'en' },
     submissionPattern: /value="My label"/,
-    readEditedValue: doc => doc.label.en,
+    editedField: 'label.en',
     userValue: 'My label',
     otherEditSameField: {
       fields: { 'thing-label': 'Their label' },
@@ -218,7 +243,7 @@ const editFormCases: EditFormCase[] = [
     },
     otherEditElsewhere: {
       fields: { 'thing-label': 'Ihr Name', 'thing-language': 'de' },
-      read: doc => doc.label.de,
+      field: 'label.de',
       value: 'Ihr Name',
     },
   },
@@ -231,7 +256,7 @@ const editFormCases: EditFormCase[] = [
     },
     submission: { 'thing-description': 'My description', 'thing-language': 'en' },
     submissionPattern: /value="My description"/,
-    readEditedValue: doc => doc.metadata.description.en,
+    editedField: 'metadata.description.en',
     userValue: 'My description',
     otherEditSameField: {
       fields: { 'thing-description': 'Their description' },
@@ -239,7 +264,7 @@ const editFormCases: EditFormCase[] = [
     },
     otherEditElsewhere: {
       fields: { 'thing-description': 'Ihre Beschreibung', 'thing-language': 'de' },
-      read: doc => doc.metadata.description.de,
+      field: 'metadata.description.de',
       value: 'Ihre Beschreibung',
     },
   },
@@ -253,7 +278,7 @@ const editFormCases: EditFormCase[] = [
     },
     submission: { primary: '0', 'urls[]': ['https://example.org/my-link'] },
     submissionPattern: /value="https:\/\/example\.org\/my-link"/,
-    readEditedValue: doc => doc.urls[0],
+    editedField: 'urls.0',
     userValue: 'https://example.org/my-link',
     otherEditSameField: {
       fields: { 'urls[]': ['https://example.org/their-link'] },
@@ -262,7 +287,7 @@ const editFormCases: EditFormCase[] = [
     otherEditElsewhere: {
       path: id => `/${id}/edit/label`,
       fields: { 'thing-label': 'Their label', 'thing-language': 'en' },
-      read: doc => doc.label.en,
+      field: 'label.en',
       value: 'Their label',
     },
   },
@@ -272,7 +297,7 @@ const editFormCases: EditFormCase[] = [
     async setup(agent, user) {
       const teamURL = await createTeamViaForm(agent);
       const team = await Team.filterWhere({ createdBy: user.id }).first();
-      return { Model: Team, id: team.id, editURL: `${teamURL}/edit` };
+      return { Model: Team, id: required(team).id, editURL: `${teamURL}/edit` };
     },
     submission: {
       'team-name': 'My team name',
@@ -283,7 +308,7 @@ const editFormCases: EditFormCase[] = [
       'team-action': 'publish',
     },
     submissionPattern: /value="My motto"/,
-    readEditedValue: doc => doc.motto.en,
+    editedField: 'motto.en',
     userValue: 'My motto',
     otherEditSameField: {
       fields: { 'team-motto': 'Their motto' },
@@ -297,7 +322,7 @@ const editFormCases: EditFormCase[] = [
         'team-rules': 'Ihre Regeln',
         'team-language': 'de',
       },
-      read: doc => doc.motto.de,
+      field: 'motto.de',
       value: 'Ihr Motto',
     },
   },
@@ -329,7 +354,7 @@ const editFormCases: EditFormCase[] = [
       'post-action': 'publish',
     },
     submissionPattern: /value="My post title"/,
-    readEditedValue: doc => doc.title.en,
+    editedField: 'title.en',
     userValue: 'My post title',
     otherEditSameField: {
       fields: { 'post-title': 'Their post title' },
@@ -341,7 +366,7 @@ const editFormCases: EditFormCase[] = [
         'post-text': 'Ihr Beitragstext',
         'post-language': 'de',
       },
-      read: doc => doc.title.de,
+      field: 'title.de',
       value: 'Ihr Beitragstitel',
     },
   },
@@ -360,12 +385,12 @@ const editFormCases: EditFormCase[] = [
           'bio-language': 'en',
         })
         .expect(302);
-      const userWithMeta = await User.findByURLName(user.urlName, { withData: true });
-      return { Model: UserMeta, id: userWithMeta.meta.id, editURL };
+      const userWithMeta = await User.findByURLName(required(user.urlName), { withData: true });
+      return { Model: UserMeta, id: required(userWithMeta.meta).id, editURL };
     },
     submission: { 'bio-text': 'My bio', 'bio-language': 'en' },
     submissionPattern: />My bio<\/textarea>/,
-    readEditedValue: doc => doc.bio.text.en,
+    editedField: 'bio.text.en',
     userValue: 'My bio',
     otherEditSameField: {
       fields: { 'bio-text': 'Their bio' },
@@ -373,7 +398,7 @@ const editFormCases: EditFormCase[] = [
     },
     otherEditElsewhere: {
       fields: { 'bio-text': 'Ihre Biografie', 'bio-language': 'de' },
-      read: doc => doc.bio.text.de,
+      field: 'bio.text.de',
       value: 'Ihre Biografie',
     },
   },
@@ -414,7 +439,7 @@ const openEditForm = async (formCase: EditFormCase) => {
         path ? fields : { ...formCase.submission, ...fields }
       );
     }
-    return (await Model.get(id))._revID;
+    return required((await Model.get(id))._revID);
   };
   return { Model, id, revID, submit, saveOtherEdit, user, agent };
 };
@@ -433,7 +458,7 @@ for (const formCase of editFormCases) {
       t.regex(response.text, formCase.submissionPattern, "user's input is preserved");
       t.is(extractRevID(response.text), theirRevID, 'form is now based on the current revision');
       const stored = await Model.get(id);
-      t.is(formCase.readEditedValue(stored), formCase.otherEditSameField.value);
+      t.is(readPath(stored, formCase.editedField), formCase.otherEditSameField.value);
       t.is(stored._revID, theirRevID, 'nothing was saved');
     }
   );
@@ -447,8 +472,8 @@ for (const formCase of editFormCases) {
     t.is(response.status, formCase.successStatus);
     t.notRegex(response.text, CONFLICT_NOTICE);
     const stored = await Model.get(id);
-    t.deepEqual(formCase.readEditedValue(stored), formCase.userValue);
-    t.is(formCase.otherEditElsewhere.read(stored), formCase.otherEditElsewhere.value);
+    t.deepEqual(readPath(stored, formCase.editedField), formCase.userValue);
+    t.is(readPath(stored, formCase.otherEditElsewhere.field), formCase.otherEditElsewhere.value);
   });
 
   test.serial(`${formCase.name}: current revision ID saves`, async t => {
@@ -458,7 +483,7 @@ for (const formCase of editFormCases) {
 
     t.is(response.status, formCase.successStatus);
     const stored = await Model.get(id);
-    t.deepEqual(formCase.readEditedValue(stored), formCase.userValue);
+    t.deepEqual(readPath(stored, formCase.editedField), formCase.userValue);
   });
 
   test.serial(`${formCase.name}: missing revision ID saves as before`, async t => {
@@ -469,14 +494,14 @@ for (const formCase of editFormCases) {
 
     t.is(response.status, formCase.successStatus);
     const stored = await Model.get(id);
-    t.deepEqual(formCase.readEditedValue(stored), formCase.userValue);
+    t.deepEqual(readPath(stored, formCase.editedField), formCase.userValue);
   });
 }
 
 // Make the next newRevision() call for this document first save another
 // revision, so the save that follows fails with RevisionConflictError as if
 // another request had saved in between. Returns a function that undoes this.
-const raceNextSave = async (Model, id: string) => {
+const raceNextSave = async (Model: EditableModel, id: string) => {
   const prototype = Object.getPrototypeOf(await Model.get(id));
   const ownMethod = Object.hasOwn(prototype, 'newRevision');
   const originalMethod = prototype.newRevision;
@@ -484,7 +509,7 @@ const raceNextSave = async (Model, id: string) => {
     if (ownMethod) prototype.newRevision = originalMethod;
     else delete prototype.newRevision;
   };
-  prototype.newRevision = async function (...args) {
+  prototype.newRevision = async function (this: VersionedModelInstance, ...args: unknown[]) {
     if (this.id === id) {
       restore();
       const { actor } = await dalFixture.createTestUser('Racing Editor');
@@ -509,15 +534,23 @@ for (const formCase of editFormCases) {
       t.regex(response.text, formCase.submissionPattern, "user's input is preserved");
       const stored = await Model.get(id);
       t.not(stored._revID, revID, 'the racing save went through');
-      t.is(extractRevID(response.text), stored._revID, 'form is based on the racing save');
-      t.notDeepEqual(formCase.readEditedValue(stored), formCase.userValue, 'nothing was saved');
+      t.is(
+        extractRevID(response.text),
+        required(stored._revID),
+        'form is based on the racing save'
+      );
+      t.notDeepEqual(
+        readPath(stored, formCase.editedField),
+        formCase.userValue,
+        'nothing was saved'
+      );
     } finally {
       restore();
     }
   });
 }
 
-const [reviewCase] = editFormCases;
+const reviewCase = required(editFormCases[0], 'review case');
 
 test.serial('review: unknown or malformed revision IDs are treated as conflicts', async t => {
   const { Model, id, submit } = await openEditForm(reviewCase);
@@ -528,7 +561,7 @@ test.serial('review: unknown or malformed revision IDs are treated as conflicts'
     t.regex(response.text, CONFLICT_NOTICE);
   }
   const stored = await Model.get(id);
-  t.is(stored.title.en, 'Original title');
+  t.is(readPath(stored, 'title.en'), 'Original title');
 });
 
 test.serial('review: preview and validation errors keep the submitted revision ID', async t => {
@@ -558,7 +591,7 @@ test.serial('review: resubmitting after a conflict saves', async t => {
   const response = await submit({ 'rev-id': extractRevID(conflictResponse.text) });
   t.is(response.status, 302);
   const stored = await Model.get(id);
-  t.is(stored.title.en, reviewCase.userValue);
+  t.is(readPath(stored, 'title.en'), reviewCase.userValue);
 });
 
 const thingDescriptionCase = editFormCases.find(
@@ -578,7 +611,7 @@ test.serial('thing description: clearing the field is preserved on conflict', as
 const openReviewFormWithTeam = async () => {
   const form = await openEditForm(reviewCase);
   await createTeamViaForm(form.agent);
-  const team = await Team.filterWhere({ createdBy: form.user.id }).first();
+  const team = required(await Team.filterWhere({ createdBy: form.user.id }).first(), 'team');
   // Select the team in a second tab, leaving the review's text unchanged
   const saveTeamSelection = async (): Promise<string> => {
     await saveInSecondTab(form.agent, `/review/${form.id}/edit`, {
@@ -587,7 +620,7 @@ const openReviewFormWithTeam = async () => {
       'review-text': 'Original text',
       'teams[]': team.id,
     });
-    return (await Review.get(form.id))._revID;
+    return required((await Review.get(form.id))._revID);
   };
   return { ...form, team, saveTeamSelection };
 };
@@ -602,9 +635,9 @@ test.serial('review: a concurrent change of teams alone is a conflict', async t 
   t.regex(response.text, CONFLICT_NOTICE);
   t.notRegex(response.text, new RegExp(`value="${team.id}" checked`), "user's selection kept");
   t.is(extractRevID(response.text), theirRevID);
-  t.is(extractRevTeams(response.text), team.id);
+  t.is(extractRevTeams(response.text), team?.id);
   const stored = await Review.getWithData(id);
-  t.is(stored.teams?.[0]?.id, team.id, 'team association was not removed');
+  t.is(stored?.teams?.[0]?.id, team?.id, 'team association was not removed');
 
   const resubmitResponse = await submit({
     'rev-id': theirRevID,
@@ -612,7 +645,7 @@ test.serial('review: a concurrent change of teams alone is a conflict', async t 
   });
   t.is(resubmitResponse.status, 302);
   const resaved = await Review.getWithData(id);
-  t.falsy(resaved.teams?.length, 'deliberate resubmission removes the team');
+  t.falsy(required(resaved).teams?.length, 'deliberate resubmission removes the team');
 });
 
 test.serial('review: team changes without a submitted team baseline save as before', async t => {
@@ -623,7 +656,7 @@ test.serial('review: team changes without a submitted team baseline save as befo
 
   t.is(response.status, 302);
   const stored = await Review.getWithData(id);
-  t.falsy(stored.teams?.length);
+  t.falsy(required(stored).teams?.length);
 });
 
 test.serial('review: revision ID field is saved with autosaved drafts', async t => {

@@ -1,6 +1,16 @@
-import test from 'ava';
+import anyTest, { type TestFn } from 'ava';
 import { JSDOM } from 'jsdom';
 import Autocomplete from '../frontend/lib/ac.ts';
+import { required } from './helpers/required.ts';
+
+const test = anyTest as TestFn<{ dom: JSDOM }>;
+
+interface SearchRow {
+  title: string;
+  url: string;
+}
+
+const getInput = () => required(document.querySelector<HTMLInputElement>('#search'));
 
 test.beforeEach(t => {
   const dom = new JSDOM(
@@ -28,29 +38,29 @@ test.afterEach.always(t => {
     dom.window.close();
   }
 
-  delete global.window;
-  delete global.document;
-  delete global.navigator;
-  delete global.Node;
-  delete global.HTMLElement;
-  delete global.Event;
+  Reflect.deleteProperty(global, 'window');
+  Reflect.deleteProperty(global, 'document');
+  Reflect.deleteProperty(global, 'navigator');
+  Reflect.deleteProperty(global, 'Node');
+  Reflect.deleteProperty(global, 'HTMLElement');
+  Reflect.deleteProperty(global, 'Event');
 });
 
 test('render builds rows and updates aria attributes', t => {
-  const input = document.getElementById('search');
-  const ac = new Autocomplete(input);
+  const input = getInput();
+  const ac = new Autocomplete<{ title: string; subtitle?: string }>(input);
   ac.delay = 0;
   ac.mount();
 
   ac.results = [{ title: 'Alpha', subtitle: 'One' }, { title: 'Beta' }];
   ac.render();
 
-  t.is(ac.rowWrapperEl.children.length, 2);
+  t.is(ac.rowWrapperEl?.children.length, 2);
   t.is(ac.rows.length, 2);
 
   ac.setSelectedIndex(1);
-  t.is(ac.inputEl.getAttribute('aria-activedescendant'), ac.rows[1].id);
-  t.is(ac.rows[1].getAttribute('aria-selected'), 'true');
+  t.is(ac.inputEl.getAttribute('aria-activedescendant'), required(ac.rows[1]).id);
+  t.is(ac.rows[1]?.getAttribute('aria-selected'), 'true');
 
   ac.deactivate();
 });
@@ -59,16 +69,16 @@ test('createMatchTextEls highlights query prefix', t => {
   const fragment = Autocomplete.createMatchTextEls('Ex', 'Example');
   const nodes = Array.from(fragment.childNodes);
   t.is(nodes.length, 2);
-  t.is(nodes[0].nodeName, 'B');
-  t.is(nodes[0].textContent, 'Ex');
-  t.is(nodes[1].nodeName, 'SPAN');
-  t.is(nodes[1].textContent, 'ample');
+  t.is(nodes[0]?.nodeName, 'B');
+  t.is(nodes[0]?.textContent, 'Ex');
+  t.is(nodes[1]?.nodeName, 'SPAN');
+  t.is(nodes[1]?.textContent, 'ample');
 });
 
 test('trigger invokes callback with selected result', t => {
-  const input = document.getElementById('search');
-  let triggered = null;
-  const ac = new Autocomplete(input, null, null, null, null, row => {
+  const input = getInput();
+  let triggered: SearchRow | null = null;
+  const ac = new Autocomplete<SearchRow>(input, null, null, null, null, row => {
     triggered = row;
   });
   ac.mount();

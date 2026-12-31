@@ -1,14 +1,12 @@
 import test from 'ava';
-
-type ThingModel = typeof import('../models/thing.ts').default;
-
 import { randomUUID } from 'crypto';
 import type { ThingInstance } from '../models/manifests/thing.ts';
 import searchModule from '../search.ts';
 import { ensureUserExists } from './helpers/dal-helpers-ava.ts';
-import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { type MockSearchCapture, mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
 import { isMultilingualString, isThingInstance } from './helpers/type-guards.ts';
+import type { ThingModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'search_validation',
@@ -17,8 +15,8 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
 
 let Thing: ThingModel;
 
-let searchQueries;
-let mockSearchResponse;
+let searchQueries: MockSearchCapture['searchQueries'];
+let mockSearchResponse: MockSearchCapture['mockSearchResponse'];
 
 test.before(async () => {
   await bootstrapPromise;
@@ -56,9 +54,7 @@ test.serial('searchThings API maintains compatibility with existing interface', 
   t.is(searchQueries.length, 1, 'Should have captured one search query');
 
   const query = searchQueries[0];
-  t.is(query.type, 'searchThings', 'Should be a searchThings query');
-  t.is(query.query, 'test query', 'Query should be preserved');
-  t.is(query.lang, 'en', 'Language should be preserved');
+  t.deepEqual(query, { type: 'searchThings', query: 'test query', lang: 'en' });
 });
 
 test.serial('searchReviews API maintains compatibility with existing interface', async t => {
@@ -70,9 +66,7 @@ test.serial('searchReviews API maintains compatibility with existing interface',
   t.is(searchQueries.length, 1, 'Should have captured one search query');
 
   const query = searchQueries[0];
-  t.is(query.type, 'searchReviews', 'Should be a searchReviews query');
-  t.is(query.query, 'review query', 'Query should be preserved');
-  t.is(query.lang, 'de', 'Language should be preserved');
+  t.deepEqual(query, { type: 'searchReviews', query: 'review query', lang: 'de' });
 });
 
 test.serial('suggestThing API maintains compatibility with existing interface', async t => {
@@ -84,9 +78,7 @@ test.serial('suggestThing API maintains compatibility with existing interface', 
   t.is(searchQueries.length, 1, 'Should have captured one suggestion query');
 
   const query = searchQueries[0];
-  t.is(query.type, 'suggestThing', 'Should be a suggestThing query');
-  t.is(query.prefix, 'test', 'Prefix should be preserved');
-  t.is(query.lang, 'fr', 'Language should be preserved');
+  t.deepEqual(query, { type: 'suggestThing', prefix: 'test', lang: 'fr' });
 });
 
 test.serial('search queries include new PostgreSQL fields', async t => {
@@ -207,7 +199,7 @@ test.serial('search performance with PostgreSQL JSONB fields', async t => {
   // Verify JSONB data integrity
   const firstThing = currentThings.find(thing => {
     const { label } = thing;
-    return isMultilingualString(label) && label.en.includes('Performance Test Item');
+    return isMultilingualString(label) && Boolean(label.en?.includes('Performance Test Item'));
   });
   if (firstThing) {
     t.truthy(firstThing.metadata, 'Thing should have metadata');
@@ -267,10 +259,10 @@ test.serial('search results structure remains compatible', async t => {
   t.is(result.hits.hits.length, 1, 'Should have one hit');
 
   const hit = result.hits.hits[0];
-  t.truthy(hit._id, 'Hit should have _id');
-  t.truthy(hit._source, 'Hit should have _source');
-  t.truthy(hit.highlight, 'Hit should have highlight');
-  t.is(hit._source.type, 'thing', 'Hit should be a thing');
+  t.truthy(hit?._id, 'Hit should have _id');
+  t.truthy(hit?._source, 'Hit should have _source');
+  t.truthy(hit?.highlight, 'Hit should have highlight');
+  t.is(hit?._source.type, 'thing', 'Hit should be a thing');
 });
 
 test.after.always(async () => {

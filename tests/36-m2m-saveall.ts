@@ -1,6 +1,10 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
+import type { TeamInstance } from '../models/manifests/team.ts';
+import type { UserInstance } from '../models/manifests/user.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { TeamModel, UserModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'saveall_m2m',
@@ -17,7 +21,8 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   ],
 });
 
-let User, Team;
+let User: UserModel;
+let Team: TeamModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -40,8 +45,8 @@ async function createUser(displayName: string) {
   return user;
 }
 
-async function createTeam(creator) {
-  const team = await Team.createFirstRevision(creator, { tags: ['create'] });
+async function createTeam(creator: UserInstance) {
+  const team = (await Team.createFirstRevision(creator, { tags: ['create'] })) as TeamInstance;
   team.name = { en: `Team ${randomUUID()}` };
   team.moderators = [creator];
   team.members = [creator];
@@ -57,7 +62,7 @@ test.serial('saveAll preserves existing join rows when mutating members', async 
   const otherMember = await createUser('Member');
   const team = await createTeam(creator);
 
-  team.members.push(otherMember);
+  required(team.members).push(otherMember);
   await team.saveAll();
 
   const teamMembersTable = dalFixture.getTableName('team_members');
@@ -69,7 +74,7 @@ test.serial('saveAll preserves existing join rows when mutating members', async 
   const originalTimestamps = new Map(rows1.rows.map(row => [row.user_id, row.joined_on]));
 
   const yetAnotherMember = await createUser('LateMember');
-  team.members.push(yetAnotherMember);
+  required(team.members).push(yetAnotherMember);
   await team.saveAll();
 
   const rows2 = await dalFixture.query(

@@ -1,13 +1,30 @@
 import { randomUUID } from 'node:crypto';
 import test from 'ava';
 import config from 'config';
+import type { Express } from 'express';
 import { promises as fs } from 'fs';
 import isUUID from 'is-uuid';
+import type { Response } from 'superagent';
 import supertest from 'supertest';
+import type { TeamJoinRequestInstance } from '../models/manifests/team-join-request.ts';
+import type { UserInstance } from '../models/manifests/user.ts';
 import { setupAdapterApiMocks, teardownAdapterApiMocks } from './helpers/adapter-api-mocks.ts';
 import { extractCSRF, registerTestUser } from './helpers/integration-helpers.ts';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
+import { readPath } from './helpers/read-path.ts';
+import { required } from './helpers/required.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { AgentLike } from './types/integration.ts';
+import type {
+  BlogPostModel,
+  EditableModel,
+  ReviewModel,
+  TeamJoinRequestModel,
+  TeamModel,
+  ThingModel,
+  UserMetaModel,
+  UserModel,
+} from './types/models.ts';
 
 const loadAppModule = () => import('../app.ts');
 
@@ -30,8 +47,14 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   ],
 });
 
-let User, Team, TeamJoinRequest, Review, Thing, BlogPost, UserMeta;
-let app;
+let User: UserModel;
+let Team: TeamModel;
+let TeamJoinRequest: TeamJoinRequestModel;
+let Review: ReviewModel;
+let Thing: ThingModel;
+let BlogPost: BlogPostModel;
+let UserMeta: UserMetaModel;
+let app: Express;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -108,7 +131,7 @@ test.serial('We can create and edit a review', async t => {
     .expect(302);
 
   const feedResponse = await agent
-    .get(postResponse.headers.location)
+    .get(required(postResponse.headers.location, 'redirect'))
     .expect(200)
     .expect(/<p>This is a decent enough resource if you want to do anything/)
     .expect(new RegExp(`Written by <a href="/user/${username.replace(/ /g, '_')}">`));
@@ -118,7 +141,7 @@ test.serial('We can create and edit a review', async t => {
     return t.fail('Could not find edit link');
   }
 
-  const editURL = match[1];
+  const editURL = required(match[1]);
   const editResponse = await agent
     .get(editURL)
     .expect(200)
@@ -141,7 +164,7 @@ test.serial('We can create and edit a review', async t => {
     .expect(302);
 
   await agent
-    .get(editPostResponse.headers.location)
+    .get(required(editPostResponse.headers.location, 'redirect'))
     .expect(200)
     .expect(/I just checked/)
     .expect(new RegExp(`Written by <a href="/user/${username.replace(/ /g, '_')}">`));
@@ -186,7 +209,7 @@ test.serial('We can edit a thing description', async t => {
     .expect(302);
 
   // Get the thing page
-  const thingURL = reviewPostResponse.headers.location;
+  const thingURL = required(reviewPostResponse.headers.location, 'redirect');
   const thingResponse = await agent
     .get(thingURL)
     .expect(200)
@@ -198,7 +221,7 @@ test.serial('We can edit a thing description', async t => {
     return t.fail('Could not find edit description link');
   }
 
-  const editDescURL = editDescMatch[1];
+  const editDescURL = required(editDescMatch[1]);
   const editDescResponse = await agent
     .get(editDescURL)
     .expect(200)
@@ -219,7 +242,7 @@ test.serial('We can edit a thing description', async t => {
 
   // Verify the description appears on the thing page
   await agent
-    .get(editDescPostResponse.headers.location)
+    .get(required(editDescPostResponse.headers.location, 'redirect'))
     .expect(200)
     .expect(/This is a test description for the thing\./);
 
@@ -263,7 +286,7 @@ test.serial("We can manage a thing's URLs", async t => {
     })
     .expect(302);
 
-  const thingURL = reviewPostResponse.headers.location;
+  const thingURL = required(reviewPostResponse.headers.location, 'redirect');
   const thingResponse = await agent
     .get(thingURL)
     .expect(200)
@@ -274,7 +297,7 @@ test.serial("We can manage a thing's URLs", async t => {
     return t.fail('Could not find manage links form for the thing');
   }
 
-  const manageURLsPath = manageLinksMatch[1];
+  const manageURLsPath = required(manageLinksMatch[1]);
   const manageURLsResponse = await agent.get(manageURLsPath).expect(200);
   csrf = extractCSRF(manageURLsResponse.text);
   if (!csrf) {
@@ -347,7 +370,7 @@ test.serial('We can create a new team', async t => {
     .expect(302);
 
   await agent
-    .get(newTeamPostResponse.headers.location)
+    .get(required(newTeamPostResponse.headers.location, 'redirect'))
     .expect(200)
     .expect(/Team: Kale Alliance/);
 
@@ -387,7 +410,7 @@ test.serial('Team join request workflow: join, approve, leave, rejoin', async t 
     })
     .expect(302);
 
-  const teamURL = teamPostResponse.headers.location;
+  const teamURL = required(teamPostResponse.headers.location, 'redirect');
   t.regex(teamURL, /^\/team\//);
 
   // Create a regular user who will request to join
@@ -418,8 +441,8 @@ test.serial('Team join request workflow: join, approve, leave, rejoin', async t 
   // Verify join request was created with status=pending
   let joinRequests = await TeamJoinRequest.filterWhere({ userID: user.id });
   t.is(joinRequests.length, 1);
-  t.is(joinRequests[0].status, 'pending');
-  t.is(joinRequests[0].requestMessage, 'I would like to join');
+  t.is(joinRequests[0]?.status, 'pending');
+  t.is(joinRequests[0]?.requestMessage, 'I would like to join');
 
   // User should see "application received" message
   const afterJoinResponse = await userAgent.get(teamURL).expect(200);
@@ -431,7 +454,8 @@ test.serial('Team join request workflow: join, approve, leave, rejoin', async t 
   t.regex(manageResponse.text, /I would like to join/);
 
   const manageCsrf = extractCSRF(manageResponse.text);
-  const requestId = joinRequests[0].id;
+  const joinRequest = required(joinRequests[0], 'join request');
+  const requestId = joinRequest.id;
 
   await modAgent
     .post(manageURL)
@@ -445,11 +469,11 @@ test.serial('Team join request workflow: join, approve, leave, rejoin', async t 
 
   // Verify request status changed to approved
   joinRequests = await TeamJoinRequest.filterWhere({ userID: user.id });
-  t.is(joinRequests[0].status, 'approved');
+  t.is(joinRequests[0]?.status, 'approved');
 
   // User should now be a member
-  const team = await Team.getWithData(joinRequests[0].teamID, { withMembers: true });
-  t.true(team.members.some(m => m.id === user.id));
+  const team = await Team.getWithData(joinRequest.teamID, { withMembers: true });
+  t.true(team.members?.some(m => m.id === user.id));
 
   // User leaves the team
   const teamPageAfterApproval = await userAgent.get(teamURL).expect(200);
@@ -459,11 +483,11 @@ test.serial('Team join request workflow: join, approve, leave, rejoin', async t 
 
   // Verify request status changed to withdrawn
   joinRequests = await TeamJoinRequest.filterWhere({ userID: user.id });
-  t.is(joinRequests[0].status, 'withdrawn');
+  t.is(joinRequests[0]?.status, 'withdrawn');
 
   // User is no longer a member
-  const teamAfterLeave = await Team.getWithData(joinRequests[0].teamID, { withMembers: true });
-  t.false(teamAfterLeave.members.some(m => m.id === user.id));
+  const teamAfterLeave = await Team.getWithData(joinRequest.teamID, { withMembers: true });
+  t.false(teamAfterLeave.members?.some(m => m.id === user.id));
 
   // User can rejoin - should reuse existing request
   const rejoinPageResponse = await userAgent.get(teamURL).expect(200);
@@ -488,8 +512,8 @@ test.serial('Team join request workflow: join, approve, leave, rejoin', async t 
   // Verify same request was updated (not a new one created)
   joinRequests = await TeamJoinRequest.filterWhere({ userID: user.id });
   t.is(joinRequests.length, 1, 'Should still only have one request record');
-  t.is(joinRequests[0].status, 'pending', 'Status should be back to pending');
-  t.is(joinRequests[0].requestMessage, 'I would like to rejoin', 'Message should be updated');
+  t.is(joinRequests[0]?.status, 'pending', 'Status should be back to pending');
+  t.is(joinRequests[0]?.requestMessage, 'I would like to rejoin', 'Message should be updated');
 
   t.pass();
 });
@@ -550,14 +574,18 @@ test.serial('We can create a review with team associations', async t => {
     return t.fail('Could not find created review');
   }
 
-  const reviewWithTeams = await Review.getWithData(latestReview.id, { withTeams: true });
+  const reviewWithTeams = await Review.getWithData(latestReview.id);
 
-  t.is(reviewWithTeams.teams?.length, 1, 'Review should have one team association');
-  t.is(reviewWithTeams.teams?.[0].id, team.id, 'Review should be associated with the correct team');
+  t.is(reviewWithTeams?.teams?.length, 1, 'Review should have one team association');
+  t.is(
+    reviewWithTeams?.teams?.[0]?.id,
+    team.id,
+    'Review should be associated with the correct team'
+  );
 
   // Verify the team appears on the page
   const reviewPageResponse = await agent
-    .get(postResponse.headers.location)
+    .get(required(postResponse.headers.location, 'redirect'))
     .expect(200)
     .expect(/This review is associated with a team/);
 
@@ -581,7 +609,7 @@ const signInTrustedUser = async () => {
 };
 
 // Open a form as a browser would, following slug redirects, and submit it
-const submitForm = async (agent, path: string, fields: Record<string, unknown>) => {
+const submitForm = async (agent: AgentLike, path: string, fields: Record<string, unknown>) => {
   const formResponse = await agent.get(path).redirects(5).expect(200);
   const lastRedirect = formResponse.redirects.at(-1);
   const formPath = lastRedirect ? new URL(lastRedirect).pathname : path;
@@ -596,9 +624,8 @@ const submitForm = async (agent, path: string, fields: Record<string, unknown>) 
     });
 };
 
-const expectRedirect = response => {
-  if (response.status !== 302)
-    throw new Error(`Expected a redirect, got ${response.status} for ${response.req?.path}`);
+const expectRedirect = (response: Response) => {
+  if (response.status !== 302) throw new Error(`Expected a redirect, got ${response.status}`);
 };
 
 const createThing = async (data: Record<string, unknown>) => {
@@ -617,7 +644,7 @@ const createThing = async (data: Record<string, unknown>) => {
   return thing;
 };
 
-const createTeamViaForm = async agent => {
+const createTeamViaForm = async (agent: AgentLike) => {
   const response = await submitForm(agent, '/new/team', {
     'team-name': `Team ${randomUUID().slice(0, 8)}`,
     'team-motto': 'Original motto',
@@ -630,7 +657,13 @@ const createTeamViaForm = async agent => {
   return response.headers.location as string;
 };
 
-const createTeamWithJoinRequests = async (moderator, statuses: string[]) => {
+type TeamJoinRequestStatus = NonNullable<TeamJoinRequestInstance['status']>;
+
+const createTeamWithJoinRequests = async (
+  moderator: UserInstance,
+  statuses: TeamJoinRequestStatus[]
+) => {
+  const members: Array<{ id: string }> = [moderator];
   const team = await Team.createFirstRevision(moderator, { tags: ['create'] });
   Object.assign(team, {
     name: { en: 'Team with join requests' },
@@ -638,7 +671,7 @@ const createTeamWithJoinRequests = async (moderator, statuses: string[]) => {
     originalLanguage: 'en',
     createdBy: moderator.id,
     createdOn: new Date(),
-    members: [moderator],
+    members,
     moderators: [moderator],
   });
 
@@ -647,7 +680,7 @@ const createTeamWithJoinRequests = async (moderator, statuses: string[]) => {
   const requests: Array<{ id: string; userID: string }> = [];
   for (const status of statuses) {
     const { actor } = await dalFixture.createTestUser('Team Joiner');
-    if (status === 'approved') team.members.push(actor);
+    if (status === 'approved') members.push(actor);
     const request = new TeamJoinRequest({
       teamID: team.id,
       userID: actor.id,
@@ -662,12 +695,15 @@ const createTeamWithJoinRequests = async (moderator, statuses: string[]) => {
 };
 
 // Statuses and memberships, in the order of the given requests
-const getJoinRequestResults = async (team, requests: Array<{ id: string; userID: string }>) => {
+const getJoinRequestResults = async (
+  team: { id: string },
+  requests: Array<{ id: string; userID: string }>
+) => {
   const { members } = await Team.getWithData(team.id);
   return Promise.all(
     requests.map(async ({ id, userID }) => {
       const { status } = await TeamJoinRequest.get(id);
-      return [status, members.some(member => member.id === userID)];
+      return [status, members?.some(member => member.id === userID)];
     })
   );
 };
@@ -731,13 +767,16 @@ interface RevisionHistoryCase {
   mockAdapters?: boolean;
   // Creates the document, with English and German values where the fields are
   // multilingual, and returns its model, ID and edit form URL
-  setup(agent, user): Promise<{ Model; id: string; editURL: string }>;
+  setup(
+    agent: AgentLike,
+    user: UserInstance
+  ): Promise<{ Model: EditableModel; id: string; editURL: string }>;
   // Fields submitted with the edit
   submission: Record<string, unknown>;
   // Values the edit changes; a RegExp matches rendered HTML
-  changed: Array<{ field: string; read(doc): unknown; value: unknown }>;
+  changed: Array<{ field: string; value: unknown }>;
   // Values the edit must leave alone
-  unchanged: Array<{ field: string; read(doc): unknown }>;
+  unchanged: Array<{ field: string }>;
 }
 
 const revisionHistoryCases: RevisionHistoryCase[] = [
@@ -754,7 +793,9 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
         'review-action': 'publish',
       });
       expectRedirect(createResponse);
-      const thingResponse = await agent.get(createResponse.headers.location).expect(200);
+      const thingResponse = await agent
+        .get(required(createResponse.headers.location, 'redirect'))
+        .expect(200);
       const match = thingResponse.text.match(/<a href="\/review\/(.*?)\/edit"/);
       if (!match) throw new Error('Could not find review edit link');
       const editURL = `/review/${match[1]}/edit`;
@@ -767,7 +808,7 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
           'review-action': 'publish',
         })
       );
-      return { Model: Review, id: match[1], editURL };
+      return { Model: Review, id: required(match[1]), editURL };
     },
     submission: {
       'review-title': 'Edited title',
@@ -777,15 +818,15 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
       'review-action': 'publish',
     },
     changed: [
-      { field: 'title.en', read: doc => doc.title.en, value: 'Edited title' },
-      { field: 'text.en', read: doc => doc.text.en, value: 'Edited text' },
-      { field: 'html.en', read: doc => doc.html.en, value: /<p>Edited text<\/p>/ },
+      { field: 'title.en', value: 'Edited title' },
+      { field: 'text.en', value: 'Edited text' },
+      { field: 'html.en', value: /<p>Edited text<\/p>/ },
     ],
     unchanged: [
-      { field: 'title.de', read: doc => doc.title.de },
-      { field: 'text.de', read: doc => doc.text.de },
-      { field: 'html.de', read: doc => doc.html.de },
-      { field: 'starRating', read: doc => doc.starRating },
+      { field: 'title.de' },
+      { field: 'text.de' },
+      { field: 'html.de' },
+      { field: 'starRating' },
     ],
   },
   {
@@ -819,15 +860,15 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
       'post-action': 'publish',
     },
     changed: [
-      { field: 'title.en', read: doc => doc.title.en, value: 'Edited post title' },
-      { field: 'text.en', read: doc => doc.text.en, value: 'Edited post text' },
-      { field: 'html.en', read: doc => doc.html.en, value: /<p>Edited post text<\/p>/ },
+      { field: 'title.en', value: 'Edited post title' },
+      { field: 'text.en', value: 'Edited post text' },
+      { field: 'html.en', value: /<p>Edited post text<\/p>/ },
     ],
     unchanged: [
-      { field: 'title.de', read: doc => doc.title.de },
-      { field: 'text.de', read: doc => doc.text.de },
-      { field: 'html.de', read: doc => doc.html.de },
-      { field: 'teamID', read: doc => doc.teamID },
+      { field: 'title.de' },
+      { field: 'text.de' },
+      { field: 'html.de' },
+      { field: 'teamID' },
     ],
   },
   {
@@ -847,7 +888,7 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
         })
       );
       const team = await Team.filterWhere({ createdBy: user.id }).first();
-      return { Model: Team, id: team.id, editURL };
+      return { Model: Team, id: required(team).id, editURL };
     },
     submission: {
       'team-name': `Edited team ${randomUUID().slice(0, 8)}`,
@@ -858,28 +899,26 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
       'team-action': 'publish',
     },
     changed: [
-      { field: 'name.en', read: doc => doc.name.en, value: /^Edited team / },
-      { field: 'motto.en', read: doc => doc.motto.en, value: 'Edited motto' },
+      { field: 'name.en', value: /^Edited team / },
+      { field: 'motto.en', value: 'Edited motto' },
       {
         field: 'description.text.en',
-        read: doc => doc.description.text.en,
         value: 'Edited description',
       },
       {
         field: 'description.html.en',
-        read: doc => doc.description.html.en,
         value: /<p>Edited description<\/p>/,
       },
-      { field: 'rules.text.en', read: doc => doc.rules.text.en, value: 'Edited rules' },
-      { field: 'rules.html.en', read: doc => doc.rules.html.en, value: /<p>Edited rules<\/p>/ },
+      { field: 'rules.text.en', value: 'Edited rules' },
+      { field: 'rules.html.en', value: /<p>Edited rules<\/p>/ },
     ],
     unchanged: [
-      { field: 'name.de', read: doc => doc.name.de },
-      { field: 'motto.de', read: doc => doc.motto.de },
-      { field: 'description.text.de', read: doc => doc.description.text.de },
-      { field: 'description.html.de', read: doc => doc.description.html.de },
-      { field: 'rules.text.de', read: doc => doc.rules.text.de },
-      { field: 'rules.html.de', read: doc => doc.rules.html.de },
+      { field: 'name.de' },
+      { field: 'motto.de' },
+      { field: 'description.text.de' },
+      { field: 'description.html.de' },
+      { field: 'rules.text.de' },
+      { field: 'rules.html.de' },
     ],
   },
   {
@@ -890,11 +929,8 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
       return { Model: Thing, id: thing.id, editURL: `/${thing.id}/edit/label` };
     },
     submission: { 'thing-label': 'Edited label', 'thing-language': 'en' },
-    changed: [{ field: 'label.en', read: doc => doc.label.en, value: 'Edited label' }],
-    unchanged: [
-      { field: 'label.de', read: doc => doc.label.de },
-      { field: 'metadata.description.en', read: doc => doc.metadata.description.en },
-    ],
+    changed: [{ field: 'label.en', value: 'Edited label' }],
+    unchanged: [{ field: 'label.de' }, { field: 'metadata.description.en' }],
   },
   {
     name: 'thing description',
@@ -907,14 +943,10 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
     changed: [
       {
         field: 'metadata.description.en',
-        read: doc => doc.metadata.description.en,
         value: 'Edited description',
       },
     ],
-    unchanged: [
-      { field: 'metadata.description.de', read: doc => doc.metadata.description.de },
-      { field: 'label.en', read: doc => doc.label.en },
-    ],
+    unchanged: [{ field: 'metadata.description.de' }, { field: 'label.en' }],
   },
   {
     // Subtitle and authors have no edit form; they are written by adapter
@@ -936,24 +968,18 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
     changed: [
       {
         field: 'metadata.subtitle',
-        read: doc => doc.metadata.subtitle,
         value: { en: 'Making Sense of Stories' },
       },
       {
         field: 'metadata.authors',
-        read: doc => doc.metadata.authors,
         value: [{ und: 'Mock Author' }],
       },
       {
         field: 'label.en',
-        read: doc => doc.label.en,
         value: 'The Storytelling Animal (Edition)',
       },
     ],
-    unchanged: [
-      { field: 'metadata.description.en', read: doc => doc.metadata.description.en },
-      { field: 'originalLanguage', read: doc => doc.originalLanguage },
-    ],
+    unchanged: [{ field: 'metadata.description.en' }, { field: 'originalLanguage' }],
   },
   {
     name: 'thing URLs',
@@ -966,17 +992,13 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
     },
     submission: { primary: '0', 'urls[]': ['https://example.org/edited-link'] },
     changed: [
-      { field: 'urls', read: doc => doc.urls, value: ['https://example.org/edited-link'] },
+      { field: 'urls', value: ['https://example.org/edited-link'] },
       {
         field: 'sync.description.active',
-        read: doc => doc.sync.description.active,
         value: false,
       },
     ],
-    unchanged: [
-      { field: 'sync.description.source', read: doc => doc.sync.description.source },
-      { field: 'label.en', read: doc => doc.label.en },
-    ],
+    unchanged: [{ field: 'sync.description.source' }, { field: 'label.en' }],
   },
   {
     name: 'user bio',
@@ -992,18 +1014,15 @@ const revisionHistoryCases: RevisionHistoryCase[] = [
           'bio-language': 'de',
         })
       );
-      const userWithMeta = await User.findByURLName(user.urlName, { withData: true });
-      return { Model: UserMeta, id: userWithMeta.meta.id, editURL };
+      const userWithMeta = await User.findByURLName(required(user.urlName), { withData: true });
+      return { Model: UserMeta, id: required(userWithMeta.meta).id, editURL };
     },
     submission: { 'bio-text': 'Edited bio', 'bio-language': 'en' },
     changed: [
-      { field: 'bio.text.en', read: doc => doc.bio.text.en, value: 'Edited bio' },
-      { field: 'bio.html.en', read: doc => doc.bio.html.en, value: /<p>Edited bio<\/p>/ },
+      { field: 'bio.text.en', value: 'Edited bio' },
+      { field: 'bio.html.en', value: /<p>Edited bio<\/p>/ },
     ],
-    unchanged: [
-      { field: 'bio.text.de', read: doc => doc.bio.text.de },
-      { field: 'bio.html.de', read: doc => doc.bio.html.de },
-    ],
+    unchanged: [{ field: 'bio.text.de' }, { field: 'bio.html.de' }],
   },
 ];
 
@@ -1013,9 +1032,9 @@ for (const historyCase of revisionHistoryCases) {
     const { Model, id, editURL } = await historyCase.setup(agent, user);
 
     const before = await Model.get(id);
-    const oldRevID = before._revID;
-    const oldValues = historyCase.changed.map(({ read }) => read(before));
-    const untouchedValues = historyCase.unchanged.map(({ read }) => read(before));
+    const oldRevID = required(before._revID);
+    const oldValues = historyCase.changed.map(({ field }) => readPath(before, field));
+    const untouchedValues = historyCase.unchanged.map(({ field }) => readPath(before, field));
     for (const [index, { field }] of historyCase.unchanged.entries())
       t.not(untouchedValues[index], undefined, `${field} is set before the edit`);
 
@@ -1031,19 +1050,31 @@ for (const historyCase of revisionHistoryCases) {
     const archived = await Model.filterWhere({}).getRevisionByRevId(oldRevID, id).first();
     t.not(current._revID, oldRevID, 'the edit created a new revision');
     t.truthy(archived, 'the previous revision can be loaded');
-    t.is(archived._revID, oldRevID);
+    t.is(archived?._revID, oldRevID);
 
-    for (const [index, { field, read, value }] of historyCase.changed.entries()) {
-      const newValue = read(current);
+    for (const [index, { field, value }] of historyCase.changed.entries()) {
+      const newValue = readPath(current, field);
       if (value instanceof RegExp) t.regex(String(newValue), value, `current ${field}`);
       else t.deepEqual(newValue, value, `current ${field}`);
       t.notDeepEqual(oldValues[index], newValue, `${field} was changed by the edit`);
-      t.deepEqual(read(archived), oldValues[index], `archived ${field} keeps the old value`);
+      t.deepEqual(
+        readPath(archived, field),
+        oldValues[index],
+        `archived ${field} keeps the old value`
+      );
     }
 
-    for (const [index, { field, read }] of historyCase.unchanged.entries()) {
-      t.deepEqual(read(current), untouchedValues[index], `current ${field} is untouched`);
-      t.deepEqual(read(archived), untouchedValues[index], `archived ${field} is untouched`);
+    for (const [index, { field }] of historyCase.unchanged.entries()) {
+      t.deepEqual(
+        readPath(current, field),
+        untouchedValues[index],
+        `current ${field} is untouched`
+      );
+      t.deepEqual(
+        readPath(archived, field),
+        untouchedValues[index],
+        `archived ${field} is untouched`
+      );
     }
   });
 }

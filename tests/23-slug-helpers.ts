@@ -1,6 +1,7 @@
 import test from 'ava';
 import { randomUUID } from 'crypto';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { ThingModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'slug_helpers',
@@ -10,7 +11,7 @@ const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
 import slugs from '../routes/helpers/slugs.ts';
 import { createMockRequest, createMockResponse } from './helpers/express-mocks.ts';
 
-let Thing;
+let Thing: ThingModel;
 
 test.before(async () => {
   await bootstrapPromise;

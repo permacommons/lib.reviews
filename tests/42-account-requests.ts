@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import test from 'ava';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { AccountRequestModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'account_requests',
   cleanupTables: ['account_requests', 'users', 'user_metas', 'invite_links'],
 });
 
-let AccountRequest: any;
+let AccountRequest: AccountRequestModel;
 
 test.before(async () => {
   await bootstrapPromise;
@@ -30,6 +31,7 @@ test.serial('AccountRequest.createRequest stores pending request', async t => {
     languages: 'English, German',
     aboutLinks: 'https://example.com',
     email,
+    language: 'en',
     termsAccepted: true,
     ipAddress: '127.0.0.1',
   });
@@ -49,6 +51,7 @@ test.serial('AccountRequest.checkIPRateLimit enforces windowed limits', async t 
       languages: 'English',
       aboutLinks: 'https://example.com',
       email: `ip-${i}-${randomUUID()}@example.com`,
+      language: 'en',
       termsAccepted: true,
       ipAddress,
     });
@@ -66,6 +69,7 @@ test.serial('AccountRequest.hasRecentRequest detects cooldown by email', async t
     languages: 'English',
     aboutLinks: 'https://example.com',
     email,
+    language: 'en',
     termsAccepted: true,
   });
 
@@ -79,6 +83,7 @@ test.serial('AccountRequest.getPending and getModerated return expected sets', a
     languages: 'English',
     aboutLinks: 'https://example.com',
     email: `pending-${randomUUID()}@example.com`,
+    language: 'en',
     termsAccepted: true,
   });
 
@@ -87,6 +92,7 @@ test.serial('AccountRequest.getPending and getModerated return expected sets', a
     languages: 'English',
     aboutLinks: 'https://example.com',
     email: `approved-${randomUUID()}@example.com`,
+    language: 'en',
     termsAccepted: true,
   });
   approved.status = 'approved';

@@ -1,15 +1,17 @@
 import test from 'ava';
-
 import { ValidationError } from 'rev-dal/lib/errors';
 import { mockSearch, unmockSearch } from './helpers/mock-search.ts';
 import { setupPostgresTest } from './helpers/setup-postgres-test.ts';
+import type { ReviewModel, TeamModel, ThingModel } from './types/models.ts';
 
 const { dalFixture, bootstrapPromise } = setupPostgresTest(test, {
   schemaNamespace: 'ml_string_validation',
   cleanupTables: ['reviews', 'things', 'users', 'teams'],
 });
 
-let Thing: any, Review: any, Team: any;
+let Thing: ThingModel;
+let Review: ReviewModel;
+let Team: TeamModel;
 
 test.before(async () => {
   await bootstrapPromise;
